@@ -1,4 +1,16 @@
-# asvs-tasks
+# Introducing Task
+
+**Task is a proposed primitive for handing work to an agent.** A skill can teach an agent how to do the work. A Task packages the outcome, the limits on execution, and the checks that decide whether an agent can deliver it.
+
+Give a fresh agent one ZIP and a request like this.
+
+> Make a two-second silent dusk clip. Tell me when you expect to finish. Deliver the verified video and tell me which steps you could reuse.
+
+The receiving agent can set up the tools, estimate a finish time and run the job without the original conversation. A second invocation can reuse verified results in the same workspace. If the check changes, the runner tests the existing output again. If the output is damaged, it repairs the affected step.
+
+[Read the launch post and watch the explainer](https://asvskartheek.github.io/blog/introducing-task/)
+
+## Try a Task
 
 Each top-level task directory contains a YAML contract, example request, Python workers and independent output checks. The shared [runtime](runtime/runtime.py) runs each step in a temporary directory, records verification evidence and resumes from verified files.
 
