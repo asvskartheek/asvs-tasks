@@ -12,10 +12,12 @@ steps:
     worker: plan.py
     output: scene.json
     verify: check_scene.py
+    estimate_s: 0.15
     timeout: 3
   - id: render
     needs: [plan]
     worker: render.py
     output: film.mp4
     verify: check_video.py
+    estimate_s: 2.0
     timeout: 12

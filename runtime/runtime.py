@@ -1,6 +1,8 @@
 """Small trusted-package runner. Each attempt has a private workspace."""
 import argparse
 import fcntl
+from datetime import datetime
+from statistics import median
 import hashlib
 import json
 import os
@@ -56,6 +58,8 @@ def load():
                 require((BASE / name).is_file(), f"missing {name}")
         require(step["output"] not in names, "duplicate or reserved output")
         require(type(step["timeout"]) is int and step["timeout"] > 0, "invalid timeout")
+        estimate = step.get("estimate_s", step["timeout"])
+        require(type(estimate) in (float, int) and 0 < estimate <= step["timeout"], "invalid estimate")
         seen.add(step["id"])
         names.add(step["output"])
     require(seen and all(type(spec["budget"][k]) is int and spec["budget"][k] > 0
@@ -100,7 +104,54 @@ def cpu():
     return r.ru_utime + r.ru_stime
 
 
-def execute(spec, obj, root, limit):
+def timestamp(epoch):
+    return datetime.fromtimestamp(epoch).astimezone().isoformat(timespec="milliseconds")
+
+
+def signature(step, common, deps):
+    return canonical([common, step["id"], step["output"], digest(BASE / step["worker"]),
+                      [(p.name, digest(p)) for p in deps]])
+
+
+def forecast(spec, obj, root, limit):
+    state_path = root / "state.json"
+    state = json.loads(state_path.read_text()) if state_path.exists() else {}
+    common = [spec["version"], digest(BASE / "runtime.py"), digest(BASE / "requirements.txt"), obj]
+    ready, steps = {}, []
+    for step in spec["steps"]:
+        key = step["id"]
+        out = root / step["output"]
+        prior = state.get(key, {})
+        mode = "generate"
+        if (all(n in ready for n in step["needs"]) and out.is_file() and not out.is_symlink()
+                and prior.get("identity") == signature(step, common, [ready[n] for n in step["needs"]])
+                and digest(out) == prior.get("sha256")):
+            mode = "reuse" if prior.get("verifier") == digest(BASE / step["verify"]) else "recheck"
+            ready[key] = out
+        # Only pool observations with the same version, worker, verifier and execution mode.
+        cohort = canonical([common[:3], key, digest(BASE / step["worker"]),
+                            digest(BASE / step["verify"]), mode, obj.get("seconds")])
+        path = BASE / ".timings" / ("times-" + cohort + ".jsonl")
+        observed = []
+        if path.exists():
+            for line in path.read_text().splitlines()[-25:]:
+                try:
+                    value = float(line)
+                    if 0 <= value < float("inf"):
+                        observed.append(value)
+                except ValueError:
+                    continue
+        fallback = 0.01 if mode == "reuse" else step.get("estimate_s", step["timeout"])
+        steps.append(dict(step=key, mode=mode, seconds=round(median(observed) if observed else fallback, 4),
+                          samples=len(observed), basis="median" if observed else "initial", cohort=cohort))
+    seconds = round(sum(x["seconds"] for x in steps), 4)
+    start = time.time()
+    elapsed = time.monotonic() - START
+    return dict(seconds=seconds, expected_finish=timestamp(start + seconds),
+                deadline=timestamp(start + limit - elapsed), at_risk=seconds + elapsed > limit, steps=steps)
+
+
+def execute(spec, obj, root, limit, plan):
     deadline = START + limit
     state_path = root / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
@@ -112,12 +163,23 @@ def execute(spec, obj, root, limit):
         with (root / "events.jsonl").open("a") as f:
             f.write(json.dumps(dict(event, time=time.time())) + "\n")
 
-    for step in spec["steps"]:
+    def completed(index, before):
+        row = plan["steps"][index]
+        elapsed = time.monotonic() - before
+        if row["mode"] == {"passed":"generate", "rechecked":"recheck", "reused":"reuse"}.get(events[-1]["status"]):
+            (BASE / ".timings").mkdir(exist_ok=True)
+            with (BASE / ".timings" / ("times-" + row["cohort"] + ".jsonl")).open("a") as f:
+                f.write(f"{elapsed:.6f}\n")
+        remaining = sum(item["seconds"] for item in plan["steps"][index+1:])
+        print(json.dumps(dict(completed=row["step"], elapsed_s=round(elapsed,4),
+                              expected_finish=timestamp(time.time()+remaining))), file=sys.stderr, flush=True)
+
+    for index, step in enumerate(spec["steps"]):
+        step_start = time.monotonic()
         key = step["id"]
         deps = [outputs[n] for n in step["needs"]]
         out = root / step["output"]
-        identity = canonical([common, key, step["output"], digest(BASE / step["worker"]),
-                              [(p.name, digest(p)) for p in deps]])
+        identity = signature(step, common, deps)
         verifier = digest(BASE / step["verify"])
         cached = state.get(key, {})
         step_deadline = min(deadline, time.monotonic() + step["timeout"])
@@ -147,6 +209,7 @@ def execute(spec, obj, root, limit):
                 emit(step=key, status="rechecked", evidence=note, sha256=cached["sha256"],
                      seconds=time.monotonic()-before, child_cpu_s=cpu()-usage)
             outputs[key] = out
+            completed(index, step_start)
             continue
         for attempt in range(1, spec["budget"]["attempts"]+1):
             before, usage = time.monotonic(), cpu()
@@ -183,12 +246,13 @@ def execute(spec, obj, root, limit):
                 break
         if key not in outputs:
             return dict(status="blocked", step=key, events=events)
+        completed(index, step_start)
     return dict(status="passed", outputs={k: str(p) for k,p in outputs.items()}, events=events)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["onboard","run"])
+    parser.add_argument("action", choices=["onboard","estimate","run"])
     parser.add_argument("request", nargs="?")
     parser.add_argument("--seconds", type=int)
     args = parser.parse_args()
@@ -210,10 +274,20 @@ def main():
         require(0 < args.seconds <= limit, "deadline must be positive and within budget")
         limit = args.seconds
     root = BASE / "runs" / canonical(obj)[:24]
+    if args.action == "estimate":
+        return dict(status="estimated", forecast=forecast(spec, obj, root, limit))
     root.mkdir(parents=True, exist_ok=True)
     with (root / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return execute(spec, obj, root, limit)
+        plan = forecast(spec, obj, root, limit)
+        print(json.dumps(dict(forecast=plan)), file=sys.stderr, flush=True)
+        forecast_start = time.monotonic()
+        result = execute(spec, obj, root, limit, plan)
+        result.update(forecast=plan, finished_at=timestamp(time.time()),
+                      forecast_error_s=round(time.monotonic()-forecast_start-plan["seconds"], 4))
+        with (root / "timing.jsonl").open("a") as f:
+            f.write(json.dumps({k:v for k,v in result.items() if k != "events" and k != "outputs"}) + "\n")
+        return result
 
 
 if __name__ == "__main__":
@@ -223,4 +297,4 @@ if __name__ == "__main__":
         result = dict(status="invalid", reason=str(exc))
     result["wall_s"] = round(time.monotonic()-START, 4)
     print(json.dumps(result))
-    sys.exit({"passed":0, "ready":0, "invalid":2, "blocked":3}[result["status"]])
+    sys.exit({"estimated":0, "passed":0, "ready":0, "invalid":2, "blocked":3}[result["status"]])

@@ -18,10 +18,17 @@ python3 -m venv .venv
 unzip create-video.zip -d dist/create-video
 cd dist/create-video
 sh task onboard
+sh task estimate example.json
 sh task run example.json
 ```
 
-To share a task, send its ZIP and the SHA-256 printed by the packer. The recipient only needs the last two commands in the unpacked directory. Setup requires access to the Python package index. Review scripts before executing. Virtual environments isolate dependencies, and scripts still run with your account permissions.
+To share a task, send its ZIP and the SHA-256 printed by the packer. The recipient only needs the last three commands in the unpacked directory. Setup requires access to the Python package index. Review scripts before executing. Virtual environments isolate dependencies, and scripts still run with your account permissions.
+
+## Finish time
+
+`sh task estimate request.json` predicts a finish timestamp with the host's UTC offset, lists the cost in seconds of each step, and flags forecasts that exceed the deadline. The estimate is read-only. Each run also prints a forecast to stderr before work and refreshes it after each step. Stdout remains one JSON result with finish time and signed forecast error in seconds. Positive error means late.
+
+Initial values are author estimates (`estimate_s`, falling back to the step timeout, 10 ms for reuse). After successful steps the runner uses the median of up to 25 local samples for the same version, runtime, requirements, worker, verifier, step, mode and requested seconds. See `samples` and `basis` in the forecast. Different input complexity or retries can change the result. Time history stays in `.timings/` and `runs/<request>/timing.jsonl`, outside the shareable ZIP. The forecast covers execution after setup.
 
 ## Run contract
 

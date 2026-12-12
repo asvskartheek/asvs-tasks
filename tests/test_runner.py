@@ -37,6 +37,24 @@ class PortableTask(unittest.TestCase):
         (self.path/"check_counts.py").write_text("raise SystemExit(1)")
         self.assertEqual(self.run_task(3)["events"][0]["status"],"check_failed")
 
+    def test_estimate(self):
+        def estimate():
+            data = subprocess.check_output([sys.executable, "-I", "runtime.py", "estimate", "example.json"], cwd=self.path)
+            return json.loads(data)["forecast"]
+        plan = estimate()
+        self.assertFalse((self.path / "runs").exists())
+        self.assertEqual(plan["steps"][0]["mode"], "generate")
+        self.assertLess(plan["expected_finish"], plan["deadline"])
+        run = self.run_task()
+        self.assertIn("forecast_error_s",run)
+        self.assertEqual(estimate()["steps"][0]["mode"], "reuse")
+        self.run_task()
+        self.assertEqual(estimate()["steps"][0]["samples"], 1)
+        check = self.path / "check_counts.py"
+        check.write_text(check.read_text()+"\n# review\n")
+        self.assertEqual(estimate()["steps"][0]["mode"], "recheck")
+        self.assertEqual(self.run_task()["events"][0]["status"], "rechecked")
+
     def test_inputs(self):
         (self.path/"example.json").write_text('{"text":"ok","unexpected":0}')
         self.run_task(2)
