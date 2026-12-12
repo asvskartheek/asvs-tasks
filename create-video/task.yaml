@@ -1,0 +1,21 @@
+id: create-video
+version: 0.2.0
+probe: probe.py
+description: Render a silent vertical motion study from a three-color palette.
+inputs:
+  seconds: {type: integer, min: 1, max: 8}
+  palette: {type: string, choices: [dusk, lagoon]}
+budget: {seconds: 30, attempts: 2}
+steps:
+  - id: plan
+    needs: []
+    worker: plan.py
+    output: scene.json
+    verify: check_scene.py
+    timeout: 3
+  - id: render
+    needs: [plan]
+    worker: render.py
+    output: film.mp4
+    verify: check_video.py
+    timeout: 12

@@ -1,0 +1,13 @@
+id: summarize
+version: 0.1.0
+description: Count words and lines in a string.
+inputs:
+  text: {type: string}
+budget: {seconds: 5, attempts: 1}
+steps:
+  - id: count
+    needs: []
+    worker: count.py
+    output: counts.json
+    verify: check_counts.py
+    timeout: 2

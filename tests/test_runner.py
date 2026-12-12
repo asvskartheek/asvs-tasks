@@ -1,0 +1,69 @@
+"""Run using the interpreter installed by create-video/task onboard."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+base = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(base))
+from pack import build
+
+
+class PortableTask(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name)
+        archive = self.path/"sample.zip"
+        build(base/"summarize", archive)
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(self.path)
+
+    def run_task(self, code=0):
+        r = subprocess.run([sys.executable, "-I", "runtime.py", "run", "example.json"],
+                           cwd=self.path, capture_output=True, text=True, timeout=8)
+        self.assertEqual(r.returncode, code, r.stderr+r.stdout)
+        return json.loads(r.stdout)
+
+    def test_contract(self):
+        output = Path(self.run_task()["outputs"]["count"])
+        self.assertEqual(json.loads(output.read_text()), {"lines":2,"words":3})
+        self.assertEqual(self.run_task()["events"][0]["status"],"reused")
+        output.write_text("bad")
+        self.assertEqual(self.run_task()["events"][0]["status"],"passed")
+        (self.path/"check_counts.py").write_text("raise SystemExit(1)")
+        self.assertEqual(self.run_task(3)["events"][0]["status"],"check_failed")
+
+    def test_inputs(self):
+        (self.path/"example.json").write_text('{"text":"ok","unexpected":0}')
+        self.run_task(2)
+        self.assertFalse((self.path/"runs").exists())
+
+    def test_worker_cannot_silently_edit_input(self):
+        (self.path/"count.py").write_text("open('input.json','w').write('{}');open('counts.json','w').write('{}')")
+        self.assertEqual(self.run_task(3)["events"][0]["reason"],"worker changed inputs")
+
+    def test_cycle(self):
+        spec = self.path/"task.yaml"
+        spec.write_text(spec.read_text().replace("needs: []","needs: [count]"))
+        self.run_task(2)
+
+    def test_invalid_output(self):
+        (self.path/"count.py").write_text("open('counts.json','w').write('{}')")
+        self.assertIn("Expected", self.run_task(3)["events"][0]["reason"])
+
+    def test_pack(self):
+        a = build(base/"create-video", self.path/"first.zip")
+        self.assertEqual(a,build(base/"create-video",self.path/"second.zip"))
+        with zipfile.ZipFile(self.path/"first.zip") as z:
+            for name in z.namelist():
+                self.assertNotIn("/", name)
+                self.assertNotIn(b"drive.google.com",z.read(name))
+                self.assertNotIn(b"/Users/",z.read(name))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+runs/
+dist/
+*.zip
+.env*
+.DS_Store
