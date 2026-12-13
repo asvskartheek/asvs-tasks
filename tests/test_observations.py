@@ -298,3 +298,11 @@ class Observations(unittest.TestCase):
         self.assertLess(
             check_coverage(STORY, dict(macro=[1, 9, 11, 14, 15]), speech), 48
         )
+
+    def test_stone_trajectory_bounds(self):
+        from render import check_layout
+
+        base = dict(y=[1056] * 20, font=68, width=720, tray_y=257)
+        with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code.*moving stone"):
+            check_layout(dict(base, center=522, radius=324, lift=690))
+        check_layout(dict(base, center=553, radius=282, lift=169))

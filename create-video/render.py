@@ -14,6 +14,12 @@ def check_layout(layout):
         row["evidence"]=f"Caption centers {min(y)}–{max(y)} px · target font {layout['font']} px · stage width {layout['width']} px"
         clearance=min(y)-layout.get("tray_y",966)-40-layout["font"]//2
         row["evidence"]+=f" · tray clearance {clearance}px"
+        if "radius" in layout:
+            # Linear travel and radius mean the extrema occur at the endpoints.
+            top=min(layout["center"]-layout["lift"]-.47*layout["radius"], layout["center"]-layout["radius"])
+            row["evidence"]+=f" · stone top ≥ {top:.0f}px"
+            if top<194 or layout["radius"]>330:
+                raise SystemExit("LOOPBACK[Code] Keep the moving stone inside the pan shot below the counter")
         if layout.get("inset",24)<20 or layout.get("counter",134)>140:
             raise SystemExit("LOOPBACK[Code] The scale or counter crosses the safe margin")
         if clearance < 90:
@@ -419,7 +425,10 @@ def encode(story, speech, stamp,layout):
                 label="13 ≠ 12" if count==12 else str(count)+" / 13"
             elif shot==11:
                 v=ease((t-.04)*2.25)
-                rock(360,base-284-690*(1-v),8,4.38,.54+.22*v)
+                # Project the arrival inside the frame, then lower the stone.
+                extent=layout["radius"]*(.47+.53*v)
+                center=layout["center"]-layout["lift"]*(1-v)
+                rock(360,center,8,extent/74,.54+.22*v)
                 label="8 / 13" if v>.92 else "13"
             elif shot==15:
                 u=ease((t-.40)*2.65)
@@ -428,8 +437,12 @@ def encode(story, speech, stamp,layout):
                 rock(360+470*u,base-508-165*sin(pi*u),1,1.94,.72+u)
                 label="13 − 1" if u<.95 else "12"
             rim(base)
-            d.rounded_rectangle((157,809,563,935),50,"#683217",gold,5)
-            text(360,866,label,91,ivory)
+            if shot==11:
+                d.rectangle((0,0,720,176),ink)
+                text(360,100,label,118,gold)
+            else:
+                d.rounded_rectangle((157,809,563,935),50,"#683217",gold,5)
+                text(360,866,label,91,ivory)
             return im
 
         phase = 0.0
@@ -470,7 +483,7 @@ def encode(story, speech, stamp,layout):
             q=ease(t)
             rock(274+86*q,540,1,16-5*q,.14+.68*q)
             d.rectangle((0,0,720,128),"#071924")
-            text(360,64,"Indus Valley",85,gold)
+            text(360,64,"Indus Valley",77,gold)
         elif shot in (5,6,7):
             phase=0 if shot==5 else ease((t-.08)*1.9) if shot==6 else 1
             tilt=-.39*(1-phase)*(ease(t*2.4) if shot==5 else 1)+.046*sin(24*t)*(1-t)
@@ -501,7 +514,7 @@ def encode(story, speech, stamp,layout):
                     im=midnight().copy()
                     d=ImageDraw.Draw(im)
                     line,oval,poly=d.line,d.ellipse,d.polygon
-                    text(360,141,"13 − 8 = 5",107,gold)
+                    text(360,100,"13 − 8 = 5",96,gold)
                     for j,m in enumerate((4,2,1)):
                         x=169+380*(j%2)
                         y=406+375*(j//2)
@@ -595,9 +608,10 @@ def encode(story, speech, stamp,layout):
                 q=ease(5*t-j)
                 slot=r+9
                 d.rounded_rectangle((186-slot,y-slot,186+slot,y+slot),16,"#041522","#bc884e",4)
-                if q: rock(185,y,m,(.45+.55*q)*r/(37*m**(1/3)),.75-.49*(1-q))
+                rock(185,y,m,r/(37*m**(1/3)),.74-.26*(1-q))
                 if q>.70: landed.append(m)
-                if q>.7: text(474,y,("+" if j else "")+str(m),127,ivory)
+                text(474,y,("+" if j else "")+str(m),119,ivory if q>.7 else "#8eaabb")
+                if 0<q<1: d.rounded_rectangle((186-slot,y-slot,186+slot,y+slot),16,None,gold,7)
                 y+=r+7
             line((362,858,617,858),gold,6)
             if landed: text(494,914,sum(landed),96,gold)
@@ -710,7 +724,8 @@ def encode(story, speech, stamp,layout):
 
 if __name__ == "__main__":
     story=json.loads(Path("story.json").read_text())
-    layout=dict(y=[1056]*len(story["scenes"]),font=80,width=720,tray_y=257,inset=24,counter=134)
+    layout=dict(y=[1056]*len(story["scenes"]),font=68,width=720,tray_y=257,inset=24,counter=111)
+    layout.update(radius=282,center=553,lift=169)
     layout["macro"]=[1,9,11,14,15]
     if "shot" in story["scenes"][0]:
         check_layout(layout)
