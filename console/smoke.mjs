@@ -17,12 +17,12 @@ try {
       await task(/^Review\b/).click()
       await task(/^Visual review/).click()
       assert.match(
-        await graph.locator("header").innerText(),
+        await graph.locator(":scope > header").innerText(),
         /Review \/ Visual review/,
       )
       assert(await graph.locator(".level1 path").count())
       await task(/^Owner review/).click()
-      assert.match(await graph.locator("header").innerText(), /Owner review/)
+      assert.match(await graph.locator(":scope > header").innerText(), /Owner review/)
     }
   }
   const bar = page.getByRole("progressbar")

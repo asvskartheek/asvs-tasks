@@ -893,3 +893,7 @@ main:has(#checkpoint) :is(.analysis, .explorer) {
     font-size: 12px;
   }
 }
+
+#checkpoint {
+  --fx-noise: none;
+}

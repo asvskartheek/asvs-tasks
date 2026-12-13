@@ -484,6 +484,7 @@ function Reading({ row: r, wall }) {
           ["Estimated cost", r.usd != null ? "$" + r.usd.toFixed(5) : null],
         ]
       : [
+          ...(r.scope ? [["Scope", r.scope]] : []),
           ["CPU time", shortTime(r.cpu)],
           [
             "Process peak",
@@ -1135,9 +1136,9 @@ function Regression({ revisions, attempts }) {
     opening: "Rejected opening repeated",
     frames: "Rejected frames repeated",
     mix: "Missing music mix",
-    pair: "Stones changed between shots",
-    sale: "Inconsistent bead count",
-    layout: "Captions moved or crowded the scale",
+    pair: "Continuity between shots",
+    sale: "Inconsistent quantities",
+    layout: "Caption clearance",
     coverage: "Repeated wide shots",
   }
   const observations = attempts.flatMap((a) =>
@@ -1745,6 +1746,10 @@ function Review({ review }) {
   const [error, setError] = useState("")
   const [busy, lock] = useState(false)
   const { version, revision, manifest, decision, stale, criteria } = review
+  React.useEffect(() => {
+    if (location.hash === "#checkpoint")
+      video.current?.closest("article")?.scrollIntoView()
+  }, [version])
   async function submit(action) {
     lock(true)
     try {

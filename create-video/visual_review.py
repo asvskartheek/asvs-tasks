@@ -235,8 +235,12 @@ def review_cut(request):
 
     def reviewer(data):
         video, frames = data
+        story = Path("story.json")
+        from contracts import for_story
+        contract = for_story(json.loads(story.read_text())) if story.is_file() else None
+        request_with_brief = dict(request, production_constraints=contract.BRIEF) if contract else request
         return dict(
-            video=video, times=[t for t, _ in frames], criteria=judge(request, frames)
+            video=video, times=[t for t, _ in frames], criteria=judge(request_with_brief, frames)
         )
 
     return cascade(lambda: prepare_frames(request), local, reviewer)

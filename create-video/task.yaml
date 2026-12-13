@@ -3,7 +3,7 @@ version: 1.0.0
 description: Make a narrated English explainer and deliver a verified MP4.
 profile: create-video
 probe: onboard.py
-helpers: [provider.py, weights.py, observations.py, lessons.py]
+helpers: [provider.py, weights.py, contracts.py, weights_checks.py, observations.py, lessons.py]
 inputs:
   topic: {type: string, min_chars: 3, max_chars: 320}
   format: {type: string, choices: [reel, youtube]}

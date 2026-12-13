@@ -194,7 +194,7 @@ class Observations(unittest.TestCase):
             enforce("mix", "measured")
 
     def test_agent_rejection_generalizes_to_other_counts(self):
-        from lessons import sale_check, pair_check
+        from weights_checks import sale_check, pair_check
 
         pair_check(dict(pairs=[[4, 2], [4, 2]]))
         for pairs in [[[2, 1], [4, 2]], [[3, 1], [3, 1]]]:
@@ -206,7 +206,7 @@ class Observations(unittest.TestCase):
             sale_check(dict(sale=dict(sale, opening=7)))
 
     def test_pre_render_layout_rejects_previous_band(self):
-        from render import check_layout
+        from weights_checks import check_layout
 
         with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code"):
             check_layout(dict(y=[175, 1050], font=50, width=692))
@@ -282,7 +282,7 @@ class Observations(unittest.TestCase):
 
     def test_coverage_uses_recorded_lengths_and_excludes_closeups(self):
         import io, wave, zipfile
-        from render import check_coverage
+        from weights_checks import check_coverage
         from weights import STORY
 
         speech = self.root / "speech.zip"
@@ -300,7 +300,7 @@ class Observations(unittest.TestCase):
         )
 
     def test_stone_trajectory_bounds(self):
-        from render import check_layout
+        from weights_checks import check_layout
 
         base = dict(y=[1056] * 20, font=68, width=720, tray_y=257)
         with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code.*moving stone"):
@@ -364,9 +364,29 @@ class Observations(unittest.TestCase):
             agent.assert_not_called()
 
     def test_answer_timing(self):
-        from render import purchase_timing, check_reveal
+        from weights_checks import purchase_timing, check_reveal
 
         check_reveal(purchase_timing())
         for moves in ((11.04, 12.70, 12.95), (11, 13, 13.7)):
             with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code"):
                 check_reveal(dict(answer=13, moves=moves))
+
+    def test_unrelated_film_cannot_inherit_authored_checks(self):
+        from copy import deepcopy
+        from contracts import for_story
+        from lessons import prior_checks
+        from weights import STORY
+
+        self.assertIsNotNone(for_story(STORY))
+        other = deepcopy(STORY)
+        other["topic"] = "How shadows work"
+        other["pairs"] = [[1, 3], [99, 4]]
+        other["sale"] = {"weights": [8, 4, 1]}
+        other["scenes"][10]["line"] = "Set the two aside."
+        self.assertIsNone(for_story(other))
+        with patch("weights_checks.preflight") as custom:
+            prior_checks(other)
+            custom.assert_not_called()
+        other = deepcopy(STORY)
+        other["scenes"][0]["art"] = []
+        self.assertIsNone(for_story(other))

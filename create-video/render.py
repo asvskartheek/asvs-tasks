@@ -6,62 +6,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from provider import fingerprint, setup_remote
 
 
-def check_layout(layout):
-    from observations import observe
-    from lessons import records
-    with observe("Are captions fixed and clear of the scale?",rules=[r["id"] for r in records() if r["kind"]=="layout"]) as row:
-        y=layout["y"]
-        row["evidence"]=f"Caption centers {min(y)}–{max(y)} px · target font {layout['font']} px · stage width {layout['width']} px"
-        clearance=min(y)-layout.get("tray_y",966)-40-layout["font"]//2
-        row["evidence"]+=f" · tray clearance {clearance}px"
-        if "radius" in layout:
-            # Linear travel and radius mean the extrema occur at the endpoints.
-            top=min(layout["center"]-layout["lift"]-.47*layout["radius"], layout["center"]-layout["radius"])
-            row["evidence"]+=f" · stone top ≥ {top:.0f}px"
-            if top<194 or layout["radius"]>330:
-                raise SystemExit("LOOPBACK[Code] Keep the moving stone inside the pan shot below the counter")
-        if layout.get("inset",24)<20 or layout.get("counter",134)>140:
-            raise SystemExit("LOOPBACK[Code] The scale or counter crosses the safe margin")
-        if clearance < 90:
-            raise SystemExit("LOOPBACK[Code] Leave at least 90px between the tray labels and captions")
-        if len(set(y))!=1 or not 1048<=y[0]<=1072 or layout["font"]<60 or layout["width"]!=720:
-            raise SystemExit("LOOPBACK[Code] Keep a single caption band below the full-width stage")
-
-
-def check_coverage(story,layout,speech):
-    from observations import observe
-    from lessons import records
-    import io,wave,zipfile
-    with observe("Does the wide balance view stay below 40% of screen time?",rules=[r["id"] for r in records() if r["kind"]=="coverage"]) as row:
-        durations=[]
-        with zipfile.ZipFile(speech) as z:
-            for i in range(len(story["scenes"])):
-                with wave.open(io.BytesIO(z.read(f"{i:03d}.wav"))) as f:
-                    durations.append(f.getnframes()/f.getframerate())
-        gap=(story["length"]-sum(durations))/len(durations)
-        fractions={0:1,1:1,5:1,6:1,7:.52,9:1,10:0,11:0,12:0,13:0,14:1,15:1,16:.52,17:1,19:1}
-        wide=sum((durations[i]+gap)*frac for i,frac in fractions.items() if i not in layout["macro"])
-        row["evidence"]=f"Planned wide shots {wide:.1f}s of {story['length']}s, using recorded scene lengths"
-        if wide>=.4*story["length"]:
-            raise SystemExit("LOOPBACK[Code] Vary repeated wide shots. "+row["evidence"])
-        return wide
-
-
-def check_reveal(layout):
-    """One schedule drives the choice highlights and the transfer onto the pan."""
-    from observations import observe
-    with observe("Can the viewer answer before the weights move?") as row:
-        answer=layout["answer"]
-        four,one=layout["moves"][1:]
-        row["evidence"]=f"Answer at shot {answer}, four moves at {four}, one at {one}"
-        if answer!=13 or not answer<=four<one<=14-.54:
-            raise SystemExit("LOOPBACK[Code] Keep the three choices neutral until the answer, then land both weights before the cut")
-
-
-def purchase_timing():
-    return dict(answer=13,moves=(11.04,13.03,13.35))
-
-
 def encode(story, speech, stamp,layout, selected=None):
     import io
     import json
@@ -407,8 +351,8 @@ def encode(story, speech, stamp,layout, selected=None):
             # Macro angle on the contents, with both sling ends continuing
             # off the top edge and the entire lip in view.
             for x in (60,660):
-                line((360,-180,x,base),gold,7)
-                line((360,-180,x+4,base),ivory,2)
+                line((x+(.23 if x<360 else -.23)*base,0,x,base),gold,7)
+                line((x+(.23 if x<360 else -.23)*base+4,0,x+4,base),ivory,2)
             oval((60,base-62,660,base+62),"#5f2d17",gold,7)
         def rim(base):
             d.pieslice((60,base-137,660,base+137),0,180,"#ac5228")
@@ -453,35 +397,36 @@ def encode(story, speech, stamp,layout, selected=None):
             total=sum(m for m,u in zip((8,4,1),drops) if u>.93)
             ypan=811+35*drops[0]+23*drops[1]+14*drops[2]
             # A fitted rack to the left of a hanging pan.
-            d.rounded_rectangle((41,57,269,968),106,"#091b25","#b27138",7)
-            d.rounded_rectangle((53,70,256,955),99,None,"#cb9953",2)
-            for x in (294,674):
-                line((484,243,x,ypan),gold,7)
-                line((484,243,x+3,ypan),ivory,2)
-            for r,c in [(132,"#804a24"),(122,gold),(116,"#593624"),(101,ink)]:
-                oval((484-r,176-r,484+r,176+r),c)
+            d.rounded_rectangle((26,57,196,968),80,"#091b25","#b27138",7)
+            d.rounded_rectangle((35,70,187,955),71,None,"#cb9953",2)
+            for x in (220,682):
+                oval((x-10,200,x+10,220),gold)
+                line((451,138,x,210,x,ypan),gold,7)
+                line((451,138,x+3,210,x+3,ypan),ivory,2)
+            for r,c in [(106,"#804a24"),(99,gold),(93,"#593624"),(81,ink)]:
+                oval((451-r,138-r,451+r,138+r),c)
             for k in range(48):
                 a=k*pi/24
-                line((484+106*cos(a),176+106*sin(a),484+118*cos(a),176+118*sin(a)),ivory,3)
-            text(484,174,"13",layout["counter"],gold)
-            oval((294,ypan-46,674,ypan+46),"#753b1d",gold,6)
+                line((451+86*cos(a),138+86*sin(a),451+97*cos(a),138+97*sin(a)),ivory,3)
+            text(451,138,"13",layout["counter"]-16,gold)
+            oval((220,ypan-46,682,ypan+46),"#753b1d",gold,6)
             for j,m in enumerate((1,2,4,8)):
                 u={1:drops[2],2:0,4:drops[1],8:drops[0]}[m]
-                x0=155
+                x0=111
                 y0=[189,371,572,layout["tray_y"]][j]
-                x1=484
-                y1=ypan-{8:129,4:339,1:505,2:0}[m]
+                x1=451
+                y1=ypan-{8:130,4:342,1:501,2:0}[m]
                 oval((x0-68,y0-68,x0+68,y0+68),"#061520","#554736",3)
                 x=x0*(1-u)+x1*u
-                y=y0*(1-u)+y1*u-64*sin(u*pi)
-                rock(x,y,m,1.51+.35*u,.73)
+                y=y0*(1-u)+y1*u-(15 if m==1 else 64)*sin(u*pi)
+                rock(x,y,m,1.12+1.03*u,.73)
                 oval((x-43,y-43,x+43,y+43),ink,gold if shot>=layout["answer"] and m!=2 else ivory,4)
                 text(x,y,m,63,gold if shot>=layout["answer"] and m!=2 else ivory)
-            d.pieslice((287,ypan-121,681,ypan+121),0,180,"#a65429")
+            d.pieslice((212,ypan-121,690,ypan+121),0,180,"#a65429")
             for j in range(4):
-                d.arc((287,ypan-121+5*j,681,ypan+121-5*j),0,180,gold,3)
-            line((287,ypan,681,ypan),gold,9)
-            text(484,ypan+47,str(total),85,ivory)
+                d.arc((212,ypan-121+5*j,690,ypan+121-5*j),0,180,gold,3)
+            line((212,ypan,690,ypan),gold,9)
+            text(451,ypan+47,str(total),85,ivory)
             return im
         if shot in layout["macro"]:
             # Open brass pan with the actual objects filling the portrait.
@@ -503,6 +448,9 @@ def encode(story, speech, stamp,layout, selected=None):
                 rock(360,base-352,4,1.94,.72)
                 rock(360+470*u,base-508-165*sin(pi*u),1,1.94,.72+u)
                 label="13 − 1"
+                if u<.5:
+                    oval((321+470*u,base-547-165*sin(pi*u),399+470*u,base-469-165*sin(pi*u)),ink,gold,4)
+                    text(360+470*u,base-508-165*sin(pi*u),"1",55,ivory)
             rim(base)
             d.rounded_rectangle((157,874,563,980),50,"#683217",gold,6)
             text(360,923,label,83,ivory)
@@ -542,11 +490,17 @@ def encode(story, speech, stamp,layout, selected=None):
             im.paste(piece,(round(x-r),round(y-r)),piece)
             return im
         elif shot==2:
-            # Travel along the mineral veins to reveal a single polished cube.
-            q=ease(t)
-            rock(360,561,1,8.75+1.4*q,.24+.52*q)
-
-            text(360,94,"Indus Valley",74,gold)
+            # The market recedes into the excavation beneath the brick street.
+            text(360,136,"Indus Valley",76,ivory)
+            for j in range(3):
+                y=803+52*j
+                for k in range(-1,6):
+                    x=142*k+71*(j%2)
+                    d.rounded_rectangle((x,y,x+139,y+49),6,["#843e29","#b46038","#874530"][(j+k)%3],"#542e24",3)
+                    line((x+9,y+6,x+129,y+6),"#e39560",3)
+            rock(360,550,1,5.61,.29+.53*ease(t))
+            for j in range(7):
+                bead(105+85*j,839+34*sin(j*.71+t),33,False)
         elif shot in (5,6,7):
             phase=0 if shot==5 else ease((t-.08)*1.9) if shot==6 else 1
             tilt=-.39*(1-phase)*(ease(t*2.4) if shot==5 else 1)+.046*sin(24*t)*(1-t)
@@ -554,19 +508,23 @@ def encode(story, speech, stamp,layout, selected=None):
 
         elif shot==12:
             # Three equally lit choices in the rack and two open sockets.
-            text(360,106,"13 − 8 = 5",107,gold)
-            d.rounded_rectangle((59,207,337,965),115,"#071521","#c88649",9)
-            d.rounded_rectangle((73,221,323,951),101,None,"#ffe1a1",2)
+            text(360,136,"13 − 8 = 5",92,gold)
+            d.rounded_rectangle((77,233,329,956),115,"#071521","#c88649",9)
+            d.rounded_rectangle((91,246,315,942),101,None,"#ffe1a1",2)
             for j,m in enumerate((1,2,4)):
-                x,y=198,341+j*236
+                x,y=203,366+j*223
                 rock(x,y,m,2.14,.67+.2*t)
                 oval((x-50,y-50,x+50,y+50),ink,gold,4)
                 text(x,y,m,78,ivory)
-            for y in (396,786):
-                for r,c in ((136,"#824425"),(128,gold),(119,"#582e26"),(104,ink)):
-                    oval((515-r,y-r,515+r,y+r),c)
-                text(515,y,"?",130,ivory)
-            text(515,585,"+",112,gold)
+            # Five equal cells. Leave the resting point of the divider unresolved.
+            d.rounded_rectangle((433,292,602,947),82,ink,gold,6)
+            for j in range(5):
+                y=866-124*j
+                bead(517,y,61,False)
+            text(517,241,5,78,gold)
+            y=804-124*round(1.5+1.48*sin(t*2*pi))
+            poly([(378,y-26),(422,y),(378,y+26)],ivory)
+            poly([(658,y-26),(614,y),(658,y+26)],ivory)
             return im
         elif shot==10:
             pass  # The overhead view is painted after the camera transforms.
@@ -586,27 +544,41 @@ def encode(story, speech, stamp,layout, selected=None):
             if q>.7:
                 text(360,960,2*m,60,gold)
         elif shot==3:
-
-            rock(360,556,1,10.2,.72)
-            for j in range(4):
-                a=j*pi/2+.72
-                q=ease(t*2.1-.35*j)
-                if q>.41: continue
-                x=360+(139+200*q)*cos(a)
-                y=540+(139+200*q)*sin(a)
-                poly([(x+(144+24*sin(17*k+j))*cos(k*.25),y+(130+19*sin(11*k))*sin(k*.25)) for k in range(26)],'#865640','#edbb80',3)
-                for k in range(25):
-                    bead_x=x+sin(k*8)*102
-                    bead_y=y+cos(k)*91+q*q*174
-                    line((bead_x,bead_y,bead_x+13,bead_y-5),'#eeb476',3)
-            # Keep the type clear of the falling fragments.
-            if t>.80:
-                d.rounded_rectangle((111,617,609,710),8,"#102231","#d49b55",4)
-                text(360,661,"Banded chert",54,gold)
+            # Cutaway. Lift the buried weight through the exposed soil horizons.
+            for k,color in enumerate(("#cf8951","#a5603d","#824630","#643827","#482a24","#251d20")):
+                ridge=[(x,392+k*103+15*sin(.015*x+k)+7*sin(.037*x-k)) for x in range(-4,732,6)]
+                poly(ridge+[(724,1004),(-4,1004)],color)
+                line(ridge,"#eba66a",3)
+                for _ in range(135):
+                    x=rng.randint(0,719)
+                    y=423+103*k+rng.randint(0,53)
+                    line((x,y,x+rng.randint(1,8),y-1),rng.choice(["#efb077","#62382b","#291a1a"]),2)
+            for j in range(-1,6):
+                x=144*j
+                d.rounded_rectangle((x,367,x+141,405),5,"#b45c39","#5a3126",3)
+            q=ease((t-.09)*1.45)
+            x=338+26*q
+            y=695-285*q
+            for side in (-1,1):
+                line((x+side*227,253,x+side*227,917),"#f8d6a5",4)
+                for j in range(22):
+                    v=255+j*31
+                    line((x+side*227,v,x+side*(227-(24 if j%5==0 else 11)),v),ivory,3)
+            rock(x,y,1,4.53+1.70*q,.5+.22*q)
+            for j in range(45):
+                u=min(1,max(0,(t-j*.006)*2))
+                if u<1:
+                    px=x+sin(j*16)*142
+                    py=y+cos(j*4)*112+435*u*u
+                    r=9*(1-u)
+                    oval((px-r,py-r,px+r,py+r),"#b56d43")
+            if q>.78:
+                d.rounded_rectangle((101,754,619,886),24,ink,gold,4)
+                text(360,819,"Banded chert",60,ivory)
         elif shot==4:
             left,right=story["pairs"][0]
-            rock(337-72*ease(t),293,left,5.94,.69+.12*t)
-            rock(378+72*ease(t),762,right,4.71,.69+.12*t)
+            rock(337-72*ease(t),318,left,4.78,.69+.12*t)
+            rock(378+72*ease(t),749,right,4.08,.69+.12*t)
         elif shot in (15,16,17):
             load=1-ease((t-.42)*2.2) if shot==15 else 0 if shot==16 else ease((t-.07)*2.4)
             balance(-.27*load,sale["weights"] if load>.01 else sale["weights"][:-1],1)
@@ -622,14 +594,14 @@ def encode(story, speech, stamp,layout, selected=None):
                 d.rounded_rectangle((183-r,y-r,183+r,y+r),21,"#030f17","#b1773d",4)
                 if m!=2: text(183,y,m,65,"#9a8063")
             q=ease((t-.40)*2)
-            x=505-322*q
-            rock(x,379,2,3.04-1.39*q,.7+.41*(1-q))
+            x=511-328*q
+            rock(x,379,2,2.41-.76*q,.7+.41*(1-q))
             oval((x-58,321,x+58,437),ink,gold,4)
             text(x,379,2,86,ivory)
             for j,m in enumerate((8,4,1)):
                 rock(511,[858,698,580][j],m,1.34,.74)
             line((352,957,667,957),gold,7)
-            text(508,129,"13",133,gold)
+            text(511,151,"13",105,gold)
         else:
             raise ValueError("Missing shot")
         if shot in (5,6):
@@ -640,6 +612,7 @@ def encode(story, speech, stamp,layout, selected=None):
             im=canvas
         if (shot==7 or shot==16) and .18<t<.66:
             if shot==16: tilt=.14*sin(29*t)*math.exp(-5*(t-.18))
+            wide=im
             # Redraw the engraved pivot at the larger focal length.
             im=midnight().copy()
             pointer=ImageDraw.Draw(im)
@@ -656,6 +629,17 @@ def encode(story, speech, stamp,layout, selected=None):
             pointer.polygon([(334,589),(386,589),(360+226*sin(tilt),589-226*cos(tilt))],fill=gold)
             for r,col in [(94,ink),(83,gold),(67,'#904522'),(55,ink),(23,ivory)]:
                 pointer.ellipse((360-r,589-r,360+r,589+r),col)
+            # The close view and its physical evidence share the same frame.
+            dial=im.crop((12,240,708,936)).resize((286,286),Image.Resampling.LANCZOS)
+            im=midnight().copy()
+            im.paste(wide.crop((0,240,720,975)),(0,264))
+            mask=Image.new("L",(286,286))
+            ImageDraw.Draw(mask).ellipse((1,1,285,285),fill=255)
+            im.paste(dial,(217,5),mask)
+            pointer=ImageDraw.Draw(im)
+            value="12" if shot==16 else "2"
+            for x in (106,614):
+                pointer.text((x,163),value,font=fit(value,108,168),fill=gold,anchor="mm")
         if shot==10 and t<.68:
             # All four weights must fit above the caption band at every frame.
             im=midnight().copy()
@@ -723,9 +707,9 @@ def encode(story, speech, stamp,layout, selected=None):
                 # Move individual layers in scene coordinates, keeping the camera fixed.
                 img=(paint(scene, progress*progress*(3-2*progress), scale) if scale else weights(scene["shot"], progress))
                 if not scale:
-                    # One reserved caption band across every camera crop.
+                    # Reserve caption space outside each camera crop.
                     stage=midnight().copy() if story.get("palette")=="midnight" else workshop().copy()
-                    stage.paste(img.crop((0,0,layout["width"],1004)),(0,0))
+                    stage.paste(img.crop((0,0,layout["width"],1004)),(0,layout["offsets"][i]))
                     img=stage
                 d=ImageDraw.Draw(img)
 
@@ -743,10 +727,7 @@ def encode(story, speech, stamp,layout, selected=None):
                     active=min(len(label.split())-1,max(0,int(t/duration*len(words))-idx*stride))
                     for part,word in enumerate(label.split()):
                         width=font.getlength(word)
-                        if part==active:
-                            d.line((left,1113,left+width,1113),"#e2a652",5)
-                            d.polygon([(left-6,1113),(left,1107),(left+6,1113),(left,1119)],fill="#ffdc97")
-                        d.text((left,1056),word,font=font,fill="#ffbf60" if part==active else "#fff2d5",anchor="lm",stroke_width=3,stroke_fill="#101a24")
+                        d.text((left,layout["y"][i]),word,font=font,fill="#ffbf60" if part==active else "#fff2d5",anchor="lm",stroke_width=3,stroke_fill="#101a24")
                         left+=font.getlength(word+" ")
                 if selected is not None:
                     buf=io.BytesIO()
@@ -765,13 +746,9 @@ def encode(story, speech, stamp,layout, selected=None):
 
 def produce(selected=None):
     story=json.loads(Path("story.json").read_text())
-    layout=dict(y=[1056]*len(story["scenes"]),font=68,width=720,tray_y=812,inset=24,counter=108)
-    layout.update(purchase_timing())
-    layout["macro"]=[1,9,11,14,15]
-    if "shot" in story["scenes"][0]:
-        check_reveal(layout)
-        check_layout(layout)
-        check_coverage(story,layout,Path("speech.zip"))
+    from contracts import for_story
+    contract = for_story(story)
+    layout = contract.prepare(story, Path("speech.zip")) if contract else {}
     cfg=setup_remote()
     import modal
     image=(modal.Image.debian_slim(python_version="3.12").apt_install("ffmpeg","fonts-dejavu-core")
@@ -784,7 +761,7 @@ def produce(selected=None):
         data,mix=job.remote(story,Path("speech.zip").read_bytes(),stamp,layout,selected)
     if selected is not None:
         return data
-    if "shot" in json.loads(Path("story.json").read_text())["scenes"][0]:
+    if contract:
         from lessons import enforce
         enforce("mix","measured" if mix.get("gap_db") else "missing")
     if mix:

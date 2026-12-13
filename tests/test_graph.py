@@ -1,6 +1,7 @@
 import unittest
 from graphlib import CycleError
-from console.graph import resolve, node
+
+from console.graph import node, resolve
 
 
 class TaskGraph(unittest.TestCase):
@@ -37,3 +38,59 @@ class TaskGraph(unittest.TestCase):
         self.assertEqual(create["status"], "failed")
         self.assertEqual(review["status"], "waiting")
         self.assertEqual(publish["waitingOn"], ["review"])
+
+    def test_review_evidence_and_owner_join(self):
+        from console.graph import review_graph
+
+        plan = [
+            {"step": "render", "needs": []},
+            {"step": "visual-review", "needs": ["render"]},
+        ]
+        stages = [
+            {
+                "name": p["step"],
+                "status": "passed",
+                "start": i,
+                "end": i + 1,
+                "observations": [{"id": str(i)}],
+            }
+            for i, p in enumerate(plan)
+        ]
+        job = {
+            "log": [
+                {
+                    "stage": "Revise reel",
+                    "status": "passed",
+                    "time": 5,
+                    "detail": "ready",
+                }
+            ],
+            "comparison": {"results": {"B": {"meets": True}}},
+            "usage": [{"step": "checkpoint", "start": 4, "name": "MP4"}],
+        }
+        data = {
+            "attempts": [{"start": 0, "stages": stages}],
+            "revisions": [job],
+            "delivery": {},
+            "cycles": [],
+            "rows": [],
+        }
+        cut = {"decision": None, "manifest": {"sha256": "abc"}}
+        _create, review, publish, _improve = review_graph(data, cut, plan)
+        visual, _comparison, kit, owner = review["children"]
+        self.assertEqual(visual["checks"], [{"id": "1"}])
+        self.assertEqual(kit["checks"][0]["name"], "MP4")
+        self.assertEqual(kit["needs"], ["comparison"])
+        self.assertEqual(owner["start"], 5)
+        self.assertEqual(owner["status"], "waiting")
+        self.assertEqual(publish["waitingOn"], ["review"])
+        cut["decision"] = {"action": "approve", "time": 11}
+        data["delivery"]["Example"] = {"status": "published"}
+        _, review, publish, _ = review_graph(data, cut, plan)
+        self.assertEqual(review["status"], "passed")
+        self.assertFalse(publish["waitingOn"])
+        self.assertNotEqual(publish["status"], "passed")
+        data["delivery"]["Example"].update(
+            status="verified", url="https://example.org/"
+        )
+        self.assertEqual(review_graph(data, cut, plan)[2]["status"], "passed")

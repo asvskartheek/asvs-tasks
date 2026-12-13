@@ -195,7 +195,7 @@ def forecast(spec, obj, root, limit):
                 except ValueError:
                     continue
         fallback = 0.01 if mode == "reuse" else step.get("estimate_s", step["timeout"])
-        steps.append(dict(step=key, mode=mode, seconds=round(median(observed) if observed else fallback, 4),
+        steps.append(dict(step=key, needs=step["needs"], mode=mode, seconds=round(median(observed) if observed else fallback, 4),
                           samples=len(observed), basis="median" if observed else "initial", cohort=cohort))
     seconds = round(sum(x["seconds"] for x in steps), 4)
     start = time.time()

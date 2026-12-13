@@ -106,3 +106,15 @@ sh task analysis request.yaml --record WINDOW_ID "observed cause" "specific chan
 
 Use the pending window ID from the first command. Recording a diagnosis
 alone cannot publish or override a failed check.
+
+### Scope of checks
+
+The shared pipeline checks the script, pronunciation records, audio, encoded media
+and visual quality. Feedback and rejected artifacts stay in the run's journal.
+A D1 observation without a threshold is a measurement only.
+
+The bundled weights example has its own artwork and checks. The trusted selector
+in contracts.py matches the topic, format, length and authored shot sequence.
+Only that example uses weights_checks.py for continuity, puzzle timing, layout,
+shot coverage and its extra review brief. The same independent visual minimums
+apply to every film. The automatic revision editor currently supports this example.

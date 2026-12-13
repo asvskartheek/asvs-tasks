@@ -1,8 +1,7 @@
 """Project execution records onto nested dependency graphs without dispatching work."""
 
-from graphlib import TopologicalSorter
-
 import json
+from graphlib import TopologicalSorter
 
 PASS = {
     "passed",
@@ -141,7 +140,6 @@ def review_graph(summary, review, plan):
     if not any(p["step"] == "visual-review" for p in plan):
         return resolve(production)
     visual = step("visual-review", "Visual review", [])
-    render = next((s for s in production if s["id"] == "render"), {})
     voice = next((s for s in production if s["id"] == "voice"), {})
     audio = next(
         (
