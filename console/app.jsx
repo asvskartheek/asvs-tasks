@@ -1,3 +1,4 @@
+import { VideoReview } from "./VideoReview"
 import { ToggleGroup, ToggleGroupItem } from "./controls"
 import { ChevronDown, Timer } from "lucide-react"
 import React, { useRef, useState } from "react"
@@ -1798,7 +1799,15 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
     () => sessionStorage.getItem(saved + ":token") || inbox?.token,
   )
   const changed = Boolean(draft && target !== inbox?.token)
-  const [at, mark] = useState(null)
+  const markKey = saved + ":mark:" + inbox?.media?.hash
+  const [at, setAt] = useState(() =>
+    JSON.parse(sessionStorage.getItem(markKey) || "null"),
+  )
+  const mark = (t) => {
+    setAt(t)
+    sessionStorage.setItem(markKey, JSON.stringify(t))
+  }
+  const editor = useRef(null)
   const [busy, lock] = useState(false)
   const [status, show] = useState("")
   const player = useRef(null)
@@ -1845,25 +1854,21 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
           <p>{last.text}</p>
         </details>
       )}
-      <details className="compose">
-        <summary>
-          {inbox.media ? "Review video & send feedback" : "Send feedback"} ·{" "}
-          {instanceKey}
-        </summary>
+      <details className="compose" open>
+        <summary>{inbox.media?.name || "Send feedback"}</summary>
         <div className="feedbackform">
           {inbox.media && (
-            <div>
-              <video
-                ref={player}
-                controls
-                preload="none"
-                playsInline
-                src={"/preview/" + instanceKey + "/" + inbox.media.hash}
-              />
-              <small>
-                {inbox.media.name} · {inbox.media.hash.slice(0, 10)}
-              </small>
-            </div>
+            <VideoReview
+              {...{
+                instanceKey,
+                player,
+                at,
+                mark,
+                notes: inbox.notes,
+                media: inbox.media,
+              }}
+              focus={() => editor.current?.focus()}
+            />
           )}
           <form
             onSubmit={(e) => {
@@ -1871,7 +1876,22 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
               send()
             }}
           >
+            {inbox.media && (
+              <header>
+                <b>{at == null ? "Whole video" : "At " + clock(at)}</b>
+                {at != null && (
+                  <button
+                    className="clearTime"
+                    type="button"
+                    onClick={() => mark(null)}
+                  >
+                    Clear time
+                  </button>
+                )}
+              </header>
+            )}
             <textarea
+              ref={editor}
               aria-label="Task feedback"
               disabled={busy}
               maxLength={2400}
@@ -1886,17 +1906,6 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
               }}
             />
             <div>
-              {inbox.media && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    player.current.pause()
-                    mark(at == null ? player.current.currentTime : null)
-                  }}
-                >
-                  {at == null ? "Mark time" : clock(at) + " ×"}
-                </button>
-              )}
               <button type="submit" disabled={busy || !draft.trim() || changed}>
                 {busy ? "Sending…" : "Send to task session"}
               </button>

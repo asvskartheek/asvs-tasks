@@ -63,7 +63,8 @@ try {
         )
     }
     if (payload.inbox?.media) {
-      await page.locator(".compose > summary").click()
+      if (!(await page.locator(".compose[open]").count()))
+        await page.locator(".compose > summary").click()
       const player = page.locator(".compose video")
       await player.evaluate((v) => {
         v.preload = "metadata"
@@ -75,7 +76,7 @@ try {
         { timeout: 5000 },
       )
       await player.evaluate((v) => (v.currentTime = 1))
-      await page.locator(".compose button[type=button]").first().click()
+      await page.locator(".pinTime").click()
       assert.match(await page.locator(".compose").innerText(), /0:01/)
       await page
         .getByLabel("Task feedback")
