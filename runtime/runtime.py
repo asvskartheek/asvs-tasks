@@ -256,6 +256,7 @@ def execute(spec, obj, root, limit, plan):
             completed(index, step_start)
             continue
         feedback = ""
+        draft = None
         for attempt in range(1, step.get("attempts", spec["budget"]["attempts"])+1):
             before, usage = time.monotonic(), cpu()
             row = dict(step=key, attempt=attempt)
@@ -267,6 +268,8 @@ def execute(spec, obj, root, limit, plan):
                         shutil.copyfile(dep, work / dep.name)
                     inputs = [work / n for n in ["input.json"] + [p.name for p in deps]]
                     original = list(map(digest, inputs))
+                    if draft is not None:
+                        (work / "previous.json").write_bytes(draft)
                     invoke(step["worker"], work, step_deadline, feedback)
                     candidate = work / out.name
                     if not candidate.is_file() or candidate.is_symlink() or not candidate.stat().st_size:
@@ -274,6 +277,8 @@ def execute(spec, obj, root, limit, plan):
                     if original != list(map(digest, inputs)):
                         raise RuntimeError("worker changed inputs")
                     fingerprint = digest(candidate)
+                    if step.get("revise_json") and candidate.stat().st_size <= 65536:
+                        draft = candidate.read_bytes()
                     evidence = invoke(step["verify"], work, step_deadline)
                     if digest(candidate) != fingerprint or time.monotonic() >= step_deadline:
                         raise RuntimeError("output changed or expired during verification")

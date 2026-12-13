@@ -67,7 +67,7 @@ The checker requires records for flagged names. It cannot authenticate a source 
 
 1. The runner validates all three fields before generation.
 2. Code checks scene count, pacing and drawing bounds. A fresh agent call reviews topic fit,
-   claims, story and illustrations. A rejected draft gets one retry with feedback.
+   claims, story and illustrations. A rejected draft gets one retry with the previous draft and check feedback.
    The review is a judgment. Verify factual sources separately.
 3. Modal checks the pinned reference before Pocket TTS runs. The verifier checks script identity,
    speech text, scene coverage, levels and timing before rendering.
