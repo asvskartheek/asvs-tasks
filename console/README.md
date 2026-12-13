@@ -81,3 +81,32 @@ Runner time sums pipeline execution intervals. Total elapsed starts at the first
 iteration and includes editing and review waits until approval or rejection.
 The time bar estimates the current iteration only. An unsuccessful iteration is
 retained in history while work continues under the same task.
+
+The verification strip counts completed worker phases and completed verifier
+phases from the event journal. Code counts verifier executions, including
+rechecks. Agent counts identifiable story and visual reviews plus recorded
+opening comparisons. These counts overlap. Human counts journaled decisions.
+D1 has no event source yet. A missing score is unknown. Older failed visual
+reviews often recorded only scores below the threshold.
+
+Select the median to compare completed iterations across revisions. Percentiles
+use linear interpolation. Step totals include failed generation attempts and
+exclude reuse and standalone rechecks. Verification includes finalization after
+the verifying event. Local child CPU excludes remote compute. An iteration's
+wall time includes overhead between steps. Evidence for a comparison belongs to
+the two recorded output hashes. A passed opening test measures a rubric, and
+owner feedback on that cut is recorded separately.
+
+The funnel follows the same iteration through script, narration, render, visual
+review, owner decision and approval. A cache hit can advance the iteration.
+Retries stay inside it. Each decision is linked to the latest verified iteration
+with the same render hash before that decision. Select a revision to filter
+the funnel. The A2UI Run renderer uses a shadcn/ui Toggle Group adapted for the
+console stylesheet.
+
+Outside-runner time is partitioned using journal boundaries. Review wait starts
+at verification for the original (an upper bound including package preparation)
+or the recorded ready event for a revision. It ends at the decision. Dispatch
+wait ends at the first worker event. A failed revision starts stopped wait.
+Unclassified gaps might include manual editing. Active timers use the server
+timestamp and a monotonic browser clock between polls.

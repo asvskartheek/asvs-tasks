@@ -153,6 +153,53 @@ class ReviewTest(unittest.TestCase):
         self.write("cover.jpg", "changed")
         self.assertEqual(request("GET", video)[0], 404)
 
+    def test_verified_times_and_reuse(self):
+        from console.server import measure
+
+        events = [self.events[0]]
+        for t, status in enumerate(
+            [
+                "running",
+                "verifying",
+                "failed",
+                "running",
+                "verifying",
+                "passed",
+                "running",
+                "reused",
+                "running",
+                "check_failed",
+                "running",
+                "timeout",
+                "running",
+                "verifying",
+            ],
+            2,
+        ):
+            events.append(
+                dict(
+                    time=t,
+                    status=status,
+                    step="script",
+                    sha256="abc",
+                    reason="Revise story: retry" if status == "failed" else None,
+                )
+            )
+        runs = snapshot(self.root, events)[0]["attempts"]
+        runs[0]["iteration"] = 1
+        measure(runs)
+        failed, passed, hit, recheck, timeout, pending = runs[0]["stages"]
+        self.assertEqual(runs[0]["checks"], 3)
+        self.assertEqual(
+            (failed["agent"], failed["work"], failed["verify"]), ("Story review", 1, 1)
+        )
+        self.assertEqual(passed["check"], 2)
+        self.assertEqual(hit["source"], 1)
+        self.assertEqual(recheck["verify"], 1)
+        self.assertNotIn("work", recheck)
+        for stage in (hit, timeout, pending):
+            self.assertNotIn("check", stage)
+
     def test_history_and_interrupted_line(self):
         self.events = self.events[:1] + [
             dict(step="script", time=3, status="running", attempt=1),
@@ -270,7 +317,10 @@ class ReviewTest(unittest.TestCase):
         (child / "live.jsonl").write_text(
             "".join(json.dumps(e) + "\n" for e in self.events)
         )
+        record = job / "comparison.json"
+        record.write_text(json.dumps({"hashes": [original["sha256"], "wrong"]}))
         current, history = timeline(self.root)
+        self.assertNotIn("comparison", history[0])
         self.assertEqual(current, child)
         from console.server import task_summary
 

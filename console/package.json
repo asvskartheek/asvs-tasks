@@ -9,8 +9,10 @@
   "dependencies": {
     "@a2ui/react": "^0.17.1",
     "@a2ui/web_core": "^0.18.0",
+    "@radix-ui/react-toggle-group": "^1.2.4",
     "daisyui": "^5.8.3",
     "esbuild": "^0.28.2",
+    "lucide-react": "^1.91.0",
     "playwright": "^1.66.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

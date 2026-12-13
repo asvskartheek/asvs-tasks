@@ -1,3 +1,5 @@
+import { ToggleGroup, ToggleGroupItem } from "./controls"
+import { ChevronDown, ChevronRight, ListFilter, Timer } from "lucide-react"
 import React, { useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { A2uiSurface, createComponentImplementation } from "@a2ui/react"
@@ -28,7 +30,696 @@ const names = {
   "visual-review": "Visual review",
 }
 const colors = ["#8899bc", "#36afad", "#5262ec", "#c085f0"]
+const fmt = (s) =>
+  s == null
+    ? "—"
+    : s < 1
+      ? Math.round(s * 1000) + "ms"
+      : s < 60
+        ? s.toFixed(2) + "s"
+        : clock(s)
+function quantile(values, p) {
+  const v = values.filter(Number.isFinite).sort((a, b) => a - b)
+  if (!v.length) return
+  const i = (v.length - 1) * p
+  return v[Math.floor(i)] + (v[Math.ceil(i)] - v[Math.floor(i)]) * (i % 1)
+}
+function Proof({ s, total }) {
+  return (
+    <section className="proof">
+      <b>
+        {s.check ? "V" + s.check + " · " : ""}
+        {names[s.name] || s.name} · Attempt {s.attempt} · {s.status}
+      </b>
+      <small>
+        {fmt(total(s))} total {s.work != null && " · Do " + fmt(s.work)}{" "}
+        {s.verify != null && " · Verify " + fmt(s.verify)}{" "}
+        {s.source && " · Reused from #" + s.source}{" "}
+        {s.child_cpu_s != null && " · Local CPU " + fmt(s.child_cpu_s)}{" "}
+        {s.bytes != null && " · " + s.bytes.toLocaleString() + " bytes"}
+      </small>
+      {s.sha256 && <code>SHA-256 {s.sha256}</code>}
+      <pre>{s.reason || show(s.evidence)}</pre>
+    </section>
+  )
+}
+function Criteria({ agents }) {
+  const scores = new Map()
+  for (const s of agents) {
+    if (s.name !== "visual-review") continue
+    let values = {}
+    try {
+      values = JSON.parse(s.evidence)
+    } catch {
+      for (const [, key, score] of (s.reason || "").matchAll(
+        /(hook|specificity|composition|progression) ([0-4])\/4 at/g,
+      ))
+        values[key] = Number(score)
+    }
+    for (const [key, score] of Object.entries(values || {})) {
+      if (!Number.isFinite(score)) continue
+      if (!scores.has(key)) scores.set(key, [])
+      scores.get(key).push({ ...s, score })
+    }
+  }
+  return (
+    <>
+      {[...scores].map(([key, items]) => (
+        <details key={key}>
+          <summary>
+            <b>{key}</b> · {items.length} recorded scores ·{" "}
+            {items.filter((s) => s.score < 3).length} below 3/4
+          </summary>
+          {items.map((s) => (
+            <p key={s.check}>
+              V{s.check} · #{s.n} · {s.score}/4
+            </p>
+          ))}
+        </details>
+      ))}
+    </>
+  )
+}
+function Audit({ attempts, total, revisions, decisions }) {
+  const [tab, select] = useState("")
+  const stages = attempts.flatMap((a) =>
+    a.stages.map((s) => ({ ...s, n: a.iteration })),
+  )
+  const checks = stages.filter((s) => s.check)
+  const failures = checks.filter((s) => !done(s.status))
+  const work = stages.filter((s) => s.work != null)
+  const agents = checks.filter((s) => s.agent)
+  const comparisons = revisions.flatMap((r, i) =>
+    r.log.flatMap((e, j) => {
+      if (e.stage !== "Comparison") return []
+      const start = r.log
+        .slice(0, j)
+        .reverse()
+        .find(
+          (x) => x.stage === "Improve create-video" && x.status === "running",
+        )
+      return [
+        { ...e, revision: i + 1, seconds: start ? e.time - start.time : null },
+      ]
+    }),
+  )
+  const times = attempts
+    .filter((a) => a.end != null && a.status !== "Interrupted")
+    .map(total)
+  const tabs = [
+    ["Code", checks.length],
+    ["D1", null],
+    ["Agent", agents.length + comparisons.length],
+    ["Human", decisions.length],
+    ["Speed", fmt(quantile(times, 0.5))],
+  ]
+  const list = tab === "Code" ? checks : tab === "Agent" ? agents : []
+  return (
+    <section className="audit">
+      <div className="strip">
+        <div className="cycle">
+          <b>Do {work.length}</b>
+          <span>⟶</span>
+          <b>Verify {checks.length}</b>
+          <small>↶ {failures.length} failed checks</small>
+        </div>
+        {tabs.map(([label, count]) => (
+          <button
+            key={label}
+            aria-expanded={tab === label}
+            onClick={() => select(tab === label ? "" : label)}
+          >
+            {label === "Speed" ? "Median run" : label}
+            <strong>{count ?? "—"}</strong>
+            {label !== "Speed" && (
+              <i
+                style={{
+                  width:
+                    (100 * (count || 0)) /
+                      Math.max(1, ...tabs.slice(0, 4).map((t) => t[1])) +
+                    "%",
+                }}
+              />
+            )}
+          </button>
+        ))}
+      </div>
+      {tab && (
+        <div className="drawerBody">
+          {tab === "Speed" && (
+            <>
+              <b>
+                {times.length} completed iterations · P50{" "}
+                {fmt(quantile(times, 0.5))} · P95 {fmt(quantile(times, 0.95))}
+              </b>
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      "Step",
+                      "Runs",
+                      "Do P50",
+                      "Verify P50",
+                      "Total P95",
+                      "Total",
+                    ].map((x) => (
+                      <th key={x}>{x}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...new Set(stages.map((s) => s.name))].map((name) => {
+                    const ss = work.filter((s) => s.name === name)
+                    const vs = checks.filter((s) => s.name === name)
+                    return (
+                      <tr key={name}>
+                        <td>{names[name] || name}</td>
+                        <td>{ss.length}</td>
+                        <td>
+                          {fmt(
+                            quantile(
+                              ss.map((s) => s.work),
+                              0.5,
+                            ),
+                          )}
+                        </td>
+                        <td>
+                          {fmt(
+                            quantile(
+                              vs.map((s) => s.verify),
+                              0.5,
+                            ),
+                          )}{" "}
+                          × {vs.length}
+                        </td>
+                        <td>{fmt(quantile(ss.map(total), 0.95))}</td>
+                        <td>{fmt(ss.reduce((n, s) => n + total(s), 0))}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      "Revision",
+                      "Iterations",
+                      "Checks",
+                      "Failed checks",
+                      "Median",
+                      "Runner time",
+                    ].map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...new Set(attempts.map((a) => a.revision))].map((r) => {
+                    const group = attempts.filter(
+                      (a) =>
+                        a.revision === r &&
+                        a.end != null &&
+                        a.status !== "Interrupted",
+                    )
+                    const results = group.flatMap((a) =>
+                      a.stages.filter((s) => s.check),
+                    )
+                    return (
+                      <tr key={r}>
+                        <td>{r || "Original"}</td>
+                        <td>{group.length}</td>
+                        <td>{results.length}</td>
+                        <td>{results.filter((s) => !done(s.status)).length}</td>
+                        <td>{fmt(quantile(group.map(total), 0.5))}</td>
+                        <td>{fmt(group.reduce((n, a) => n + total(a), 0))}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </>
+          )}
+          {tab === "D1" && "No D1 results recorded."}
+          {tab === "Human" &&
+            decisions.map((d, i) => {
+              const run = attempts.findLast(
+                (a) =>
+                  a.end <= d.time &&
+                  a.status === "Verified" &&
+                  a.stages.some(
+                    (s) => s.name === "render" && s.sha256 === d.sha256,
+                  ),
+              )
+              return (
+                <section className="proof" key={d.time}>
+                  <b>
+                    H{i + 1} · {d.action} · {stamp(d.time)} IST · {clock(d.at)}
+                  </b>
+                  {run && (
+                    <small>
+                      #{run.iteration} · {fmt(d.time - run.end)} from
+                      verification to decision
+                    </small>
+                  )}
+                  <p>{d.note}</p>
+                  <code>{d.sha256}</code>
+                </section>
+              )
+            })}
+          {tab === "Agent" && (
+            <>
+              <b>
+                {agents.length} reviews within checks · {comparisons.length}{" "}
+                opening comparisons
+              </b>
+              <Criteria agents={agents} />
+              {comparisons.map((e, i) => (
+                <details key={e.time}>
+                  <summary>
+                    Comparison {i + 1} · Revision {e.revision} ·{" "}
+                    {fmt(e.seconds)}
+                  </summary>
+                  {e.detail}
+                </details>
+              ))}
+            </>
+          )}
+          {tab === "Code" && (
+            <b>
+              {checks.length - failures.length} passed · {failures.length}{" "}
+              failed · {work.filter((s) => !s.check).length} stopped before
+              verification
+            </b>
+          )}
+          {list.length > 0 && (
+            <div className="counts">
+              {[...new Set(list.map((s) => s.name))].map((name) => {
+                const group = list.filter((s) => s.name === name)
+                return (
+                  <div key={name}>
+                    {names[name] || name} <b>{group.length}</b>
+                    <small>
+                      {group.filter((s) => !done(s.status)).length} failed
+                    </small>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+          {[...list].reverse().map((s) => (
+            <details key={s.check}>
+              <summary>
+                V{s.check} · #{s.n} ·{" "}
+                {tab === "Agent" ? s.agent : names[s.name] || s.name} ·{" "}
+                {s.status} {tab === "Code" && " · " + fmt(s.verify)}
+              </summary>
+              <Proof s={s} total={total} />
+            </details>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+function Comparison({ record, decision, number }) {
+  if (!record) return null
+  return (
+    <details className="compare">
+      <summary>
+        Opening test {number} · Previous cut{" "}
+        {record.results.A.meets ? "passed" : "failed"} → Revision{" "}
+        {record.results.B.meets ? "passed" : "failed"}{" "}
+        {decision &&
+          (decision.action === "revise"
+            ? " · Owner requested changes"
+            : " · " + decision.action)}
+      </summary>
+      <b>{record.openings.criterion}</b>
+      <div>
+        {["A", "B"].map((k, i) => (
+          <section key={k}>
+            <small>
+              {i ? "Revision · 10s = start of cut" : "Original"} ·{" "}
+              {record.hashes[i].slice(0, 12)}
+            </small>
+            {record.results[k].evidence}
+          </section>
+        ))}
+      </div>
+      {decision && (
+        <p>
+          <b>Owner · {clock(decision.at)}</b> {decision.note}
+        </p>
+      )}
+    </details>
+  )
+}
+
+function Funnel({ attempts, decisions, revisions, total }) {
+  const [scope, filter] = useState("all")
+  const [choice, pick] = useState(null)
+  const cohort = attempts.filter(
+    (a) => scope === "all" || String(a.revision) === scope,
+  )
+  const linked = new Map()
+  for (const d of decisions) {
+    const a = attempts.findLast(
+      (a) =>
+        a.status === "Verified" &&
+        a.end <= d.time &&
+        a.stages.some((s) => s.name === "render" && s.sha256 === d.sha256),
+    )
+    if (a) linked.set(a, d)
+  }
+  let incoming = cohort
+  const gates = Object.entries(names).map(([key, label]) => {
+    const entered = incoming
+    const stages = entered.flatMap((a) =>
+      a.stages
+        .filter((s) => s.name === key)
+        .map((s) => ({ ...s, n: a.iteration })),
+    )
+    incoming = entered.filter(
+      (a) =>
+        a.stages.some((s) => s.name === key && done(s.status)) &&
+        (key !== "visual-review" || a.status === "Verified"),
+    )
+    return {
+      key,
+      label,
+      entered,
+      out: incoming,
+      stages,
+      loss: entered.filter((a) => a.end && !incoming.includes(a)),
+    }
+  })
+  const reviews = incoming.filter((a) => linked.has(a))
+  gates.push(
+    {
+      key: "owner",
+      label: "Owner review",
+      entered: incoming,
+      out: reviews,
+      loss: [],
+      stages: [],
+    },
+    {
+      key: "approved",
+      label: "Approved",
+      entered: reviews,
+      out: reviews.filter((a) => linked.get(a).action === "approve"),
+      loss: reviews.filter((a) => linked.get(a).action !== "approve"),
+      stages: [],
+    },
+  )
+  const selected =
+    gates.find((g) => g.key === choice) ||
+    gates.reduce((a, b) => (a.loss.length >= b.loss.length ? a : b))
+  const { entered, out, stages, loss } = selected
+  const checks = stages.filter((s) => s.check)
+  const pct = (n) => (100 * n) / Math.max(1, cohort.length)
+  const median = (field) =>
+    fmt(
+      quantile(
+        stages.map((s) => s[field]),
+        0.5,
+      ),
+    )
+  return (
+    <section className="funnel">
+      <header>
+        <h2>
+          <ListFilter size={18} />
+          Iteration funnel
+        </h2>
+        <ToggleGroup
+          type="single"
+          aria-label="Revision"
+          value={scope}
+          onValueChange={(v) => {
+            if (v) {
+              filter(v)
+              pick(null)
+            }
+          }}
+        >
+          {["all", "0", ...revisions.map((_, i) => String(i + 1))].map((k) => (
+            <ToggleGroupItem key={k} value={k}>
+              {k === "all" ? "All" : k === "0" ? "Original" : "R" + k}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </header>
+      <div className="flow">
+        <div>
+          <div className="flowStart">
+            <b>{cohort.length} started</b>
+            <span>
+              {cohort.filter((a) => a.status === "Verified").length} verified
+            </span>
+          </div>
+          {gates.map((g, i) => {
+            const x = (100 - pct(g.entered.length)) / 2,
+              y = (100 - pct(g.out.length)) / 2
+            const pending = g.entered.length - g.out.length - g.loss.length
+            return (
+              <button
+                className="gate"
+                key={g.key}
+                aria-pressed={g === selected}
+                onClick={() => pick(g.key)}
+              >
+                <span>{g.label}</span>
+                <i
+                  style={{
+                    clipPath:
+                      "polygon(" +
+                      x +
+                      "% 0," +
+                      (100 - x) +
+                      "% 0," +
+                      (100 - y) +
+                      "% 100%," +
+                      y +
+                      "% 100%)",
+                    background: [
+                      "#abbcf9",
+                      "#819bf6",
+                      "#5477ee",
+                      "#3655c6",
+                      "#243f9e",
+                      "#008975",
+                    ][i],
+                  }}
+                />
+                <b>{g.out.length}</b>
+                <span className={g.loss.length ? "loss" : ""}>
+                  {g.loss.length
+                    ? "−" + g.loss.length
+                    : pending
+                      ? pending + " open"
+                      : g.entered.length
+                        ? "100%"
+                        : "—"}
+                </span>
+                <ChevronRight size={14} />
+              </button>
+            )
+          })}
+        </div>
+        <aside key={selected.key + scope}>
+          <header>
+            <b>{selected.label}</b>
+            <strong>
+              {entered.length
+                ? Math.round((100 * out.length) / entered.length) + "% through"
+                : "No entries"}
+            </strong>
+          </header>
+          <div className="flowStats">
+            {[
+              [entered.length, "Entered"],
+              [out.length, "Advanced"],
+              [loss.length, "Stopped"],
+            ].map(([n, k]) => (
+              <div key={k}>
+                <strong>{n}</strong>
+                {k}
+              </div>
+            ))}
+          </div>
+          {stages.length > 0 ? (
+            <>
+              <p>
+                {checks.length} checks ·{" "}
+                {checks.filter((s) => !done(s.status)).length} failed ·{" "}
+                {stages.filter((s) => s.status === "reused").length} reused
+              </p>
+              <p>
+                Median · Do {median("work")} · Verify {median("verify")}
+              </p>
+              <div className="evidence">
+                {selected.key === "visual-review" && (
+                  <Criteria agents={checks} />
+                )}
+                {[...stages]
+                  .reverse()
+                  .sort(
+                    (a, b) => Number(done(a.status)) - Number(done(b.status)),
+                  )
+                  .map((s) => (
+                    <details key={s.start}>
+                      <summary>
+                        #{s.n} · {s.check ? "V" + s.check : s.name} · {s.status}{" "}
+                        · {fmt(total(s))}
+                      </summary>
+                      <Proof s={s} total={total} />
+                    </details>
+                  ))}
+              </div>
+            </>
+          ) : (
+            <div className="evidence">
+              {entered.map((a) => (
+                <section key={a.start}>
+                  <b>
+                    #{a.iteration} · {linked.get(a)?.action || "Pending"}
+                  </b>
+                  <p>{linked.get(a)?.note}</p>
+                </section>
+              ))}
+            </div>
+          )}
+        </aside>
+      </div>
+    </section>
+  )
+}
+function TimeLedger({
+  attempts,
+  now,
+  revisions,
+  decisions,
+  task,
+  live,
+  total,
+}) {
+  const latest = attempts.at(-1)
+  const phase = latest.stages.at(-1)
+  const revision = revisions.at(-1)
+  const last = revision?.log.at(-1)
+  const ended = ["Approved", "Rejected"].includes(task.state)
+  const stop = ended ? task.started + task.elapsed : now
+  const gaps = attempts.flatMap((a, i) => {
+    if (!a.end) return []
+    const until = attempts[i + 1]?.start ?? stop
+    const marks = [
+      a.end,
+      ...decisions.map((d) => d.time),
+      ...revisions.flatMap((r) => r.log.map((l) => l.time)),
+      until,
+    ]
+      .filter((t) => t >= a.end && t <= until)
+      .sort((a, b) => a - b)
+    return marks.slice(1).flatMap((end, j) => {
+      const start = marks[j]
+      if (end <= start) return []
+      const decision = decisions.find((d) => d.time >= a.end && d.time <= start)
+      const log = revisions
+        .flatMap((r) => r.log)
+        .filter((e) => e.time >= a.end && e.time <= start)
+      const event = log.at(-1)
+      const failed =
+        log.findLast((e) => e.stage === "Revise reel")?.status === "failed"
+      const ready =
+        log.findLast((e) => e.stage === "Revise reel")?.status === "passed"
+      const kind =
+        decision && (!event || event.time < decision.time)
+          ? "Dispatch wait"
+          : failed
+            ? "Stopped wait"
+            : a.status === "Verified" && !decision && (ready || !a.revision)
+              ? "Review wait"
+              : event?.status === "running"
+                ? "Revision work"
+                : "Unclassified"
+      return [{ kind, start, end, n: a.iteration }]
+    })
+  })
+  const wait = gaps
+    .filter((g) => g.kind.endsWith("wait"))
+    .reduce((n, g) => n + g.end - g.start, 0)
+  const sums = {}
+  for (const g of gaps) sums[g.kind] = (sums[g.kind] || 0) + g.end - g.start
+  const current = gaps.at(-1)
+  const moving = live && phase && !phase.end
+  const activeRevision =
+    revision &&
+    last &&
+    !ended &&
+    (last.status === "running" ||
+      revision.log.findLast((e) => e.stage === "Revise reel")?.status ===
+        "running")
+  return (
+    <details className="ledger">
+      <summary>
+        <Timer size={17} />
+        {live ? (
+          <b>
+            #{latest.iteration} · {clock(total(latest))}{" "}
+            {moving &&
+              " · " +
+                (names[phase.name] || phase.name) +
+                " " +
+                clock(total(phase))}{" "}
+            {moving &&
+              phase.boundary &&
+              " · Verify " + clock(now - phase.boundary)}
+          </b>
+        ) : !ended && current ? (
+          <b>
+            {current.kind} · {clock(now - current.start)}
+          </b>
+        ) : (
+          <b>Time breakdown</b>
+        )}
+        {activeRevision && (
+          <span>
+            R{revisions.length} · {clock(now - revision.review.time)}
+          </span>
+        )}
+        <b>Wait · {clock(wait)}</b>
+        <span>
+          Outside runner ·{" "}
+          {clock(Object.values(sums).reduce((a, b) => a + b, 0))}
+        </span>
+        <ChevronDown size={15} />
+      </summary>
+      <div className="counts">
+        {Object.entries(sums).map(([k, v]) => (
+          <div key={k}>
+            {k}
+            <strong>{clock(v)}</strong>
+          </div>
+        ))}
+      </div>
+      <div className="gaps">
+        {gaps
+          .slice()
+          .reverse()
+          .map((g) => (
+            <p key={g.start}>
+              #{g.n} · {stamp(g.start)} – {stamp(g.end)} IST · {g.kind} ·{" "}
+              {fmt(g.end - g.start)}
+            </p>
+          ))}
+      </div>
+    </details>
+  )
+}
 function Run({
+  decisions = [],
   title,
   status,
   elapsed,
@@ -40,18 +731,20 @@ function Run({
   revisions = [],
   task,
 }) {
-  const [delta, tick] = useState(0)
+  const [instant, tick] = useState(now)
+  const wall = Math.max(instant, now)
+  const delta = remaining != null ? wall - now : 0
   const live = remaining != null
   React.useEffect(() => {
-    tick(0)
-    if (!live) return
+    tick(now)
+    if (["Approved", "Rejected"].includes(task.state)) return
     const since = performance.now()
     const id = setInterval(
-      () => tick(Math.min(3, (performance.now() - since) / 1000)),
+      () => tick(now + (performance.now() - since) / 1000),
       200,
     )
     return () => clearInterval(id)
-  }, [now, live])
+  }, [now, task.state])
   const current = rows.find((r) => active(r.status))
   const blocked = rows.find((r) =>
     ["failed", "timeout", "check_failed"].includes(r.status),
@@ -86,9 +779,9 @@ function Run({
     "Creating",
   ].includes(task.state)
   const duration = (s) =>
-    s >= 3600
-      ? Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m"
-      : clock(s)
+    s < 3600
+      ? clock(s)
+      : Math.floor(s / 3600) + ":" + clock(s % 3600).padStart(5, "0")
   const total = (a) => Math.max(0, (a.end ?? now + delta) - a.start)
   const longest = Math.max(1, ...attempts.map(total))
   const end = live ? now + remaining : started + elapsed
@@ -118,7 +811,15 @@ function Run({
           ["Renders", task.renders],
           ["Step retries", task.retries],
           ["Runner time", duration(task.active + delta)],
-          ["Total elapsed", duration(task.elapsed + delta)],
+          [
+            "Total elapsed",
+            duration(
+              task.elapsed +
+                (["Approved", "Rejected"].includes(task.state)
+                  ? 0
+                  : wall - now),
+            ),
+          ],
         ].map(([name, value]) => (
           <div key={name}>
             <small>{name}</small>
@@ -126,6 +827,27 @@ function Run({
           </div>
         ))}
       </section>
+      <TimeLedger
+        attempts={attempts}
+        revisions={revisions}
+        decisions={decisions}
+        now={wall}
+        task={task}
+        live={live}
+        total={total}
+      />
+      <Funnel
+        attempts={attempts}
+        revisions={revisions}
+        decisions={decisions}
+        total={total}
+      />
+      <Audit
+        attempts={attempts}
+        total={total}
+        revisions={revisions}
+        decisions={decisions}
+      />
       {revision && (
         <section className="feedback">
           <header>
@@ -139,7 +861,11 @@ function Run({
             const item = track(stage)
             return (
               <div key={stage}>
-                <b>{stage}</b>
+                <b>
+                  {stage}{" "}
+                  {item?.status === "running" &&
+                    clock(Math.max(0, wall - item.time))}
+                </b>
                 <em
                   className={
                     item?.status === "passed"
@@ -151,12 +877,29 @@ function Run({
                           : ""
                   }
                 >
-                  {item?.status || "queued"}
+                  {item?.status === "blocked"
+                    ? "Waiting"
+                    : item?.status || "queued"}
                 </em>
-                <p>{item?.detail}</p>
+                <p>
+                  {stage === "Improve create-video" &&
+                  item?.status === "blocked"
+                    ? revision.brief?.criterion || item.detail
+                    : item?.detail}
+                </p>
               </div>
             )
           })}
+          {revisions.map((r, i) => (
+            <Comparison
+              number={i + 1}
+              key={r.review.time}
+              record={r.comparison}
+              decision={decisions.find(
+                (d) => d.sha256 === r.comparison?.hashes[1],
+              )}
+            />
+          ))}
           <details>
             <summary>Review history & evidence</summary>
             {revisions.map((r) => (
@@ -221,7 +964,8 @@ function Run({
                 {live
                   ? "~" + Math.floor(progress) + "% of estimated time"
                   : blocked
-                    ? "Reworking " + (names[blocked.name] || blocked.name)
+                    ? (problem ? "Stopped at " : "Reworking ") +
+                      (names[blocked.name] || blocked.name)
                     : "100%"}
               </span>
             </div>
@@ -319,7 +1063,7 @@ function Run({
           {blocked.failures.at(-1)}
         </div>
       )}
-      <details className="history" open={status !== "passed"}>
+      <details className="history">
         <summary>Iteration history · {attempts.length}</summary>
         <p>
           Started {stamp(task.started)} IST · {task.verified} verified
@@ -335,7 +1079,9 @@ function Run({
                 <code>
                   #{a.iteration} · {stamp(a.start)}
                 </code>
-                <span>{a.status}</span>
+                <span>
+                  {a.status} · {a.checks} checks
+                </span>
                 <div className="gantt">
                   {a.stages.map((s, j) => (
                     <i
@@ -356,13 +1102,31 @@ function Run({
                     />
                   ))}
                 </div>
-                <code>{clock(total(a))}</code>
+                <code>{fmt(total(a))}</code>
               </summary>
+              <small>
+                Revision {a.revision} ·{" "}
+                {a.stages.filter((s) => s.attempt > 1).length} retries ·{" "}
+                {a.stages.filter((s) => s.reuse != null).length} reused ·{" "}
+                {a.stages.filter((s) => s.check && !done(s.status)).length}{" "}
+                failed checks
+              </small>
+              {a.end && (
+                <small>
+                  Until next run or decision ·{" "}
+                  {fmt(
+                    Math.max(
+                      0,
+                      Math.min(
+                        attempts[a.iteration]?.start ?? wall,
+                        decisions.find((d) => d.time >= a.end)?.time ?? wall,
+                      ) - a.end,
+                    ),
+                  )}
+                </small>
+              )}
               {a.stages.map((s, j) => (
-                <p key={j}>
-                  <b>{names[s.name] || s.name}</b> · {s.status} ·{" "}
-                  {clock(total(s))} {s.reason}
-                </p>
+                <Proof key={j} s={s} total={total} />
               ))}
             </details>
           ))}

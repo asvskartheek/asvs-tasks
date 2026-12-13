@@ -57,14 +57,28 @@ def snapshot(root, events=None):
             attempts[-1].update(status=e["status"], end=e["time"])
         elif e["status"] == "running":
             attempts[-1]["stages"].append(
-                dict(name=e["step"], start=e["time"], status="running")
+                dict(
+                    name=e["step"],
+                    start=e["time"],
+                    attempt=e.get("attempt", 1),
+                    status="running",
+                )
             )
         else:
             stage = attempts[-1]["stages"]
             if stage and stage[-1]["name"] == e["step"]:
                 stage[-1].update(status=e["status"], reason=e.get("reason"))
-                if e["status"] != "verifying":
+                if e["status"] == "verifying":
+                    stage[-1]["boundary"] = e["time"]
+                else:
                     stage[-1]["end"] = e["time"]
+                    stage[-1].update(
+                        {
+                            k: e[k]
+                            for k in ("evidence", "sha256", "bytes", "child_cpu_s")
+                            if k in e
+                        }
+                    )
     rows = []
     remaining = 0
     for plan in first["forecast"]["steps"]:
@@ -213,6 +227,55 @@ def family(root):
     return timeline(root)
 
 
+def measure(attempts):
+    """Keep phase boundaries and nested reviews distinct. Never replay a cache hit."""
+    sources = {}
+    checks = 0
+    for a in attempts:
+        a["checks"] = 0
+        for stage in a["stages"]:
+            status = stage["status"]
+            if "end" not in stage:
+                continue
+            elapsed = max(0, stage["end"] - stage["start"])
+            key = (stage["name"], stage.get("sha256"))
+            if status == "reused":
+                stage["reuse"] = elapsed
+                stage["source"] = sources.get(key)
+                continue
+            if status in ("rechecked", "check_failed"):
+                stage["verify"] = elapsed
+            elif "boundary" in stage:
+                stage["work"] = max(0, stage["boundary"] - stage["start"])
+                stage["verify"] = max(0, stage["end"] - stage["boundary"])
+            else:
+                if status in ("failed", "timeout"):
+                    stage["work"] = elapsed
+                continue
+            checks += 1
+            stage["check"] = checks
+            a["checks"] += 1
+            if status in PASS and key[1]:
+                sources[key] = a["iteration"]
+            reason = stage.get("reason") or ""
+            try:
+                evidence = json.loads(stage.get("evidence") or "{}")
+            except (ValueError, TypeError):
+                evidence = {}
+            if not isinstance(evidence, dict):
+                evidence = {}
+            if stage["name"] == "script" and (
+                "review" in evidence
+                or "Revise story:" in reason
+                or "Native pronunciation review required" in reason
+            ):
+                stage["agent"] = "Story review"
+            if stage["name"] == "visual-review" and (
+                "hook" in evidence or "Revise before human review" in reason
+            ):
+                stage["agent"] = "Visual review"
+
+
 def task_summary(root):
     """Fold the original and all its child attempts into one task."""
     current, history = family(root)
@@ -242,6 +305,10 @@ def task_summary(root):
             a["end"] = max(
                 [a["start"]] + [s.get("end", s["start"]) for s in a["stages"]]
             )
+    measure(attempts)
+    summary["decisions"] = [
+        d for p in [root, *reversed(parents)] for d in lines(p / "decisions.jsonl")
+    ]
     if decision and decision["action"] in ("approve", "reject"):
         state = {"approve": "Approved", "reject": "Rejected"}[decision["action"]]
     elif decision and decision["action"] == "revise":

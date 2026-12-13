@@ -119,6 +119,14 @@ def timeline(root):
             )
         )
         run = child(job)
+        comparison = job / "comparison.json"
+        if run and comparison.exists() and (run.parent / "state.json").exists():
+            try:
+                record = read(comparison)
+                if record["hashes"] == [journal[-1]["sha256"], read(run.parent / "state.json")["render"]["sha256"]]:
+                    history[-1]["comparison"] = record
+            except (ValueError, KeyError, TypeError):
+                pass  # A partial or obsolete comparison is not evidence for this cut.
         if not run or not lines(run):
             break
         root = run.parent
