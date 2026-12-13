@@ -276,6 +276,38 @@ def measure(attempts):
                 stage["agent"] = "Visual review"
 
 
+def attach_checks(paths, attempts):
+    """Match live records by stage interval and replays by iteration and output hashes."""
+    for path in paths:
+        records = {e["id"]: e for e in lines(path / "checks.jsonl")}
+        for row in records.values():
+            for a in reversed(attempts):
+                if a["start"] > row["start"]:
+                    continue
+                for s in reversed(a["stages"]):
+                    if s["start"] <= row["start"] <= s.get("end", float("inf")):
+                        if row["status"] == "running" and ("end" in s or "end" in a):
+                            row["status"] = "interrupted"
+                        s.setdefault("observations", []).append(row)
+                        break
+                break
+        local = read(path / "local.json")
+        if local:
+            for a in attempts:
+                if a["start"] != local["start"]:
+                    continue
+                hashes = {
+                    s["name"]: s.get("sha256")
+                    for s in a["stages"]
+                    if s["status"] in PASS
+                }
+                if all(
+                    hashes.get(k) == local["hashes"].get(k) and hashes.get(k)
+                    for k in ("render", "voice", "script")
+                ):
+                    a["replay"] = local["checks"]
+
+
 def task_summary(root):
     """Fold the original and all its child attempts into one task."""
     current, history = family(root)
@@ -306,6 +338,7 @@ def task_summary(root):
                 [a["start"]] + [s.get("end", s["start"]) for s in a["stages"]]
             )
     measure(attempts)
+    attach_checks([root, *reversed(parents)], attempts)
     summary["decisions"] = [
         d for p in [root, *reversed(parents)] for d in lines(p / "decisions.jsonl")
     ]

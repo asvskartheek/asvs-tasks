@@ -15,46 +15,47 @@ try {
   assert(value >= 0 && value <= 100)
   const ledger = page.locator(".ledger summary")
   assert.match(await ledger.innerText(), /Wait ·/)
-  const old = await page.locator(".taskMetrics strong").last().innerText()
+  const old = await page.locator(".elapsed").last().innerText()
   if (
     !["Approved", "Rejected"].includes(await page.locator("nav em").innerText())
   ) {
     await page.waitForFunction(
       (old) =>
-        [...document.querySelectorAll(".taskMetrics strong")].at(-1)
-          .innerText !== old,
+        [...document.querySelectorAll(".elapsed")].at(-1).innerText !== old,
       old,
       { timeout: 3500 },
     )
   }
-  const gates = page.locator(".gate")
-  assert.equal(await gates.count(), 6)
-  const counts = (await gates.locator("b").allTextContents()).map(Number)
-  assert(counts.every((v, i) => !i || v <= counts[i - 1]))
-  await gates.nth(2).click()
-  assert.equal(await page.locator(".flow aside header b").innerText(), "Render")
-  await page.locator('[data-slot="toggle-group-item"]').last().click()
+  assert(await page.locator(".bars button").count())
+  assert(
+    await page
+      .locator(".bars i")
+      .first()
+      .evaluate((e) => e.clientWidth > 0),
+  )
+  await page.locator(".bars button").last().click()
+  await page.locator('select[aria-label="Iteration"]').selectOption("0")
   await page.setViewportSize({ width: 390, height: 844 })
-  for (const button of await page.locator(".strip button").all()) {
+  for (const button of await page
+    .locator('[data-slot="toggle-group-item"]')
+    .all()) {
     await button.click()
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
-    await button.click()
+    const rows = page.locator(".rows button")
+    if (await rows.count()) {
+      await rows.last().click()
+      if ((await button.innerText()).includes("D1")) {
+        await page.waitForResponse((r) => r.url().endsWith("/messages"))
+      }
+      assert.equal(await rows.last().getAttribute("aria-pressed"), "true")
+      assert.equal(
+        await rows.last().locator("b").innerText(),
+        await page.locator(".workbench h2").innerText(),
+      )
+    }
   }
-  await page.locator(".history>summary").click()
-  await page.locator(".history details summary").first().click()
-  assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
   await page.setViewportSize({ width: 1280, height: 850 })
-  if (await page.locator("nav em.live").count()) {
-    const start = await page.locator(".metrics strong").nth(1).innerText()
-    await page.waitForFunction(
-      (old) =>
-        document.querySelectorAll(".metrics strong")[1].innerText !== old ||
-        !document.querySelector("nav em.live"),
-      start,
-      { timeout: 4000 },
-    )
-    assert((await page.locator(".scale").innerText()).includes("IST"))
-  }
+  await page.locator('[data-slot="toggle-group-item"]').first().click()
   if (await page.locator("video").count()) {
     assert(await page.getByText("Approve selected").isDisabled())
     await page.locator("input").first().check()
@@ -114,7 +115,10 @@ try {
     const timer = replay.locator(".ledger summary b").first()
     const initial = await timer.innerText()
     assert(initial.includes("Verify"))
-    const complete = await replay.locator(".stage code").first().innerText()
+    const complete = await replay
+      .locator(".bars i")
+      .first()
+      .getAttribute("data-state")
     await replay.waitForFunction(
       (first) =>
         document
@@ -125,7 +129,7 @@ try {
     )
     if (step.name !== run.rows[0].name)
       assert.equal(
-        await replay.locator(".stage code").first().innerText(),
+        await replay.locator(".bars i").first().getAttribute("data-state"),
         complete,
       )
     await replay.close()

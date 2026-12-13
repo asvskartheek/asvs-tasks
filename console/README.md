@@ -7,7 +7,7 @@ Start the task first so the run folder exists. The authored example uses
 `sh task run weights.json` inside create-video after private onboarding. This incurs provider costs.
 
 The server reads live.jsonl as the runner writes it. Each attempt includes the worker and verifier.
-Expand a stage for its forecast basis, child CPU time, evidence and prior failures.
+Select an iteration bar for step durations and failures. Select a check to see its evidence.
 CPU is measured on the host. The remaining time sums outstanding estimates less elapsed work,
 with zero remaining for an overdue step. After two successful generations for the same request
 and step, the console uses the median of up to five recent durations, including earlier code
@@ -82,27 +82,33 @@ iteration and includes editing and review waits until approval or rejection.
 The time bar estimates the current iteration only. An unsuccessful iteration is
 retained in history while work continues under the same task.
 
-The verification strip counts completed worker phases and completed verifier
-phases from the event journal. Code counts verifier executions, including
-rechecks. Agent counts identifiable story and visual reviews plus recorded
-opening comparisons. These counts overlap. Human counts journaled decisions.
-D1 has no event source yet. A missing score is unknown. Older failed visual
-reviews often recorded only scores below the threshold.
+The A2UI Run renderer uses a shadcn/ui Toggle Group. Each bar represents one
+iteration and its height reflects wall time. Step retries stay in the same
+iteration. The method filters select individual measurements from checks.jsonl.
+Older histories have one verifier interval per step. Some intervals include
+nested agent calls, so adding durations across methods would double-count time.
+Cache hits do not produce check events. Historical missing measurements are
+shown as dashes. Human decisions are linked by render hash and decision time.
 
-Select the median to compare completed iterations across revisions. Percentiles
-use linear interpolation. Step totals include failed generation attempts and
-exclude reuse and standalone rechecks. Verification includes finalization after
-the verifying event. Local child CPU excludes remote compute. An iteration's
-wall time includes overhead between steps. Evidence for a comparison belongs to
-the two recorded output hashes. A passed opening test measures a rubric, and
-owner feedback on that cut is recorded separately.
+Code and D1 report wall time, process CPU seconds including completed children,
+and the measuring process's peak resident memory so far. This excludes child
+memory and GPU allocations. Agent usage and estimated USD cost come directly
+from provider responses when available. Model startup is separate from D1
+question counts. Local rechecks are marked and do not change approval or gate
+outcomes. Performance percentiles use linear interpolation on fresh attempts.
 
-The funnel follows the same iteration through script, narration, render, visual
-review, owner decision and approval. A cache hit can advance the iteration.
-Retries stay inside it. Each decision is linked to the latest verified iteration
-with the same render hash before that decision. Select a revision to filter
-the funnel. The A2UI Run renderer uses a shadcn/ui Toggle Group adapted for the
-console stylesheet.
+## Local screening
+
+Set ASVS_D1_PYTHON to an absolute Python executable with mlx_vlm.decision and
+ASVS_D1_MODEL to a local D1 Omni MLX model directory before starting the
+runner or revision server. Five advisory text questions run offline during
+fresh story verification. The independent story and visual gates still run.
+Keep the check journal private because it includes excerpts from the script.
+
+To measure a saved cut with the current profile and local model, run
+`python3 console/probe.py <run-directory>` from the repository root.
+This replaces local.json for that iteration after verifying the input hashes.
+It never requests generation, changes the approval journal or publishes.
 
 Outside-runner time is partitioned using journal boundaries. Review wait starts
 at verification for the original (an upper bound including package preparation)

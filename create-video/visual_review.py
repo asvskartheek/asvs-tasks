@@ -62,16 +62,20 @@ def judge(request, frames, rubric=RUBRIC):
     env = dict(os.environ, HOME=cfg["home"], PATH=str(Path(command[0]).parent)+":"+os.defpath)
     import pwd
     env["USER"] = env["LOGNAME"] = pwd.getpwuid(os.getuid()).pw_name
-    result = subprocess.run(command, input=json.dumps(msg)+"\n", text=True, capture_output=True, env=env)
-    if result.returncode:
-        stop("Vision review unavailable. Configure a signed-in Claude-compatible vision_agent.")
-    try:
-        reply = json.loads(result.stdout.strip().splitlines()[-1])
-        if reply["type"] != "result" or reply.get("is_error"):
-            stop("Visual reviewer failed")
-        return json.loads(reply["result"].strip().removeprefix("```json").removesuffix("```").strip())
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-        stop("Missing or invalid visual review")
+    from observations import observe, account
+    with observe("Opening comparison" if rubric!=RUBRIC else "Visual assessment","Agent") as row:
+        result = subprocess.run(command, input=json.dumps(msg)+"\n", text=True, capture_output=True, env=env)
+        if result.returncode:
+            stop("Vision review unavailable. Configure a signed-in Claude-compatible vision_agent.")
+        try:
+            reply = json.loads(result.stdout.strip().splitlines()[-1])
+            account(row,reply)
+            if reply["type"] != "result" or reply.get("is_error"):
+                stop("Visual reviewer failed")
+            row["status"]="completed"
+            return json.loads(reply["result"].strip().removeprefix("```json").removesuffix("```").strip())
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            stop("Missing or invalid visual review")
 
 
 if __name__ == "__main__":

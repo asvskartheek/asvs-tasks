@@ -113,6 +113,7 @@ def timeline(root):
             dict(
                 review=journal[-1],
                 log=log,
+                usage=list({e["id"]: e for e in lines(job / "checks.jsonl")}.values()),
                 brief=read(job / "brief.json")
                 if (job / "brief.json").is_file()
                 else None,
@@ -355,6 +356,7 @@ def package(parent, job, run):
 
 
 def main(parent, job):
+    os.environ["ASVS_CHECK_LOG"] = str(job / "checks.jsonl")
     stage = "Improve create-video"
     try:
         decision = read(job / "source.json")

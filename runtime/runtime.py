@@ -125,6 +125,12 @@ def invoke(script, cwd, deadline, feedback=""):
         env = {"PATH": os.defpath, "HOME": str(cwd), "PYTHONUTF8": "1"}
         if PROFILE:
             env["ASVS_VIDEO_PROFILE"] = str(PROFILE)
+        if PROFILE and PROFILE.is_file():
+            env["ASVS_CHECK_LOG"] = str((cwd.parent / "checks.jsonl").resolve())
+            env["ASVS_CHECK_STEP"] = script
+            for key in ("ASVS_D1_PYTHON", "ASVS_D1_MODEL"):
+                if os.getenv(key):
+                    env[key] = os.environ[key]
         if feedback:
             env["TASK_FEEDBACK"] = feedback
         proc = subprocess.Popen([sys.executable, "-I", str(BASE / script)], cwd=cwd,

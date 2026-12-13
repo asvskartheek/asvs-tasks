@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from observations import observe
 from provider import fingerprint, stop
 
 FLOORS = {"hook": 3, "specificity": 3, "composition": 3, "progression": 3}
@@ -19,20 +20,22 @@ def verify(report, video, length):
         stop("Incomplete visual sample")
     scores, failures = {}, []
     for key, minimum in FLOORS.items():
-        item = report["criteria"].get(key)
-        if not isinstance(item, dict):
-            stop("Missing visual criterion " + key)
-        score, at = item.get("score"), item.get("at")
-        if (type(score) is not int or not 0 <= score <= 4 or
-                type(at) not in (int, float) or at not in times or (key == "hook" and at > 1) or
-                not isinstance(item.get("evidence"), str) or len(item["evidence"].strip()) < 12):
-            stop("Invalid visual evidence for " + key)
-        scores[key] = score
-        if score < minimum:
-            fix = item.get("fix")
-            if not isinstance(fix, str) or not fix.strip():
-                stop("Missing revision for " + key)
-            failures.append(f"{key} {score}/4 at {at}s: {fix[:130]}")
+        with observe(key.title()) as observation:
+            item = report["criteria"].get(key)
+            if not isinstance(item, dict):
+                stop("Missing visual criterion " + key)
+            score, at = item.get("score"), item.get("at")
+            if (type(score) is not int or not 0 <= score <= 4 or
+                    type(at) not in (int, float) or at not in times or (key == "hook" and at > 1) or
+                    not isinstance(item.get("evidence"), str) or len(item["evidence"].strip()) < 12):
+                stop("Invalid visual evidence for " + key)
+            scores[key] = score
+            if score < minimum:
+                fix = item.get("fix")
+                if not isinstance(fix, str) or not fix.strip():
+                    stop("Missing revision for " + key)
+                failures.append(f"{key} {score}/4 at {at}s: {fix[:130]}")
+            observation.update(name=key.title(),score=score,minimum=minimum,at=at,status="passed" if score>=minimum else "failed",evidence=item["evidence"])
     if failures:
         stop("Revise before human review. " + " | ".join(failures))
     return scores
