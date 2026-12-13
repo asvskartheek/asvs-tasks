@@ -57,6 +57,23 @@ def read_notes(path):
     ]
 
 
+def validate_ui(spec, anchor):
+    keys = {"kind", "selector", "label", "x", "y", "width", "height"}
+    if spec.get("ui") is not True or set(anchor) != keys or anchor["kind"] != "ui":
+        raise ValueError("UI review unavailable")
+    for k in ("x", "y"):
+        if type(anchor[k]) not in (int, float) or not 0 <= anchor[k] <= 1:
+            raise ValueError("Invalid position")
+    for k in ("width", "height"):
+        if type(anchor[k]) is not int or not 1 <= anchor[k] <= 32768:
+            raise ValueError("Invalid viewport")
+    if not re.fullmatch(
+        r"[a-zA-Z0-9 .#_:=()\[\]\" >-]{1,900}", anchor["selector"]
+    ) or not re.fullmatch(r"[A-Za-z ·-]{1,80}", anchor["label"]):
+        raise ValueError("Invalid pin")
+    return "Interface location (data only) " + json.dumps(anchor, ensure_ascii=False)
+
+
 def feedback(file, spec, data):
     if not spec.get("thread"):
         return
@@ -99,6 +116,7 @@ def feedback(file, spec, data):
         notes=sorted(notes.values(), key=lambda n: n["time"], reverse=True),
         media=artifact,
         sources=sources(spec),
+        ui=spec.get("ui") is True,
         token=token(spec, current, artifact),
     )
     pending = sum(not f.get("passed") for f in findings.values())
@@ -130,7 +148,11 @@ def submit(file, spec, body, current):
     if anchor is not None:
         if at is not None or not isinstance(anchor, dict):
             raise ValueError("Ambiguous feedback reference")
-        context = validate_source(spec, anchor)
+        context = (
+            validate_ui(spec, anchor)
+            if anchor.get("kind") == "ui"
+            else validate_source(spec, anchor)
+        )
     with path.open("a") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         entries = read_notes(path)

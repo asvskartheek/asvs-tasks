@@ -671,6 +671,7 @@ class Handler(BaseHTTPRequestHandler):
             ("/", "index.html", "text/html"),
             ("/app.js", "dist/app.js", "text/javascript"),
             ("/style.css", "style.css", "text/css"),
+            ("/ui-review.css", "ui-review.css", "text/css"),
             ("/code-review.css", "code-review.css", "text/css"),
             ("/base.css", "node_modules/daisyui/daisyui.css", "text/css"),
         ]:

@@ -1,3 +1,4 @@
+import UiReview from "./UiReview"
 import CodeReview from "./CodeReview"
 import { VideoReview } from "./VideoReview"
 import { ToggleGroup, ToggleGroupItem } from "./controls"
@@ -1799,6 +1800,9 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
   const [anchor, chooseAnchor] = useState(() =>
     JSON.parse(sessionStorage.getItem(saved + ":anchor") || "null"),
   )
+  const [mode, setMode] = useState(
+    () => anchor?.kind || (inbox?.ui ? "ui" : "code"),
+  )
   function onAnchor(value) {
     sessionStorage.setItem(saved + ":anchor", JSON.stringify(value))
     chooseAnchor(value)
@@ -1872,6 +1876,27 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
       )}
       <details className="compose" open>
         <summary>{inbox.media?.name || "Send feedback"}</summary>
+        {inbox.ui && (
+          <div className="reviewModes">
+            {["ui", "code"]
+              .filter((m) => m === "ui" || inbox.sources?.length)
+              .map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={mode === m}
+                  onClick={() => {
+                    if (mode !== m) {
+                      setMode(m)
+                      onAnchor(null)
+                    }
+                  }}
+                >
+                  {m === "ui" ? "Interface" : "Code"}
+                </button>
+              ))}
+          </div>
+        )}
         <div className="feedbackform">
           {inbox.media && (
             <VideoReview
@@ -1886,7 +1911,7 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
               focus={() => editor.current?.focus()}
             />
           )}
-          {inbox.sources?.length > 0 && (
+          {mode === "code" && inbox.sources?.length > 0 && (
             <CodeReview
               sources={inbox.sources}
               anchor={anchor}
@@ -1900,6 +1925,31 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
               send()
             }}
           >
+            {inbox.ui && mode === "ui" && (
+              <UiReview
+                anchor={anchor}
+                notes={inbox.notes}
+                onAnchor={(x) => {
+                  onAnchor(x)
+                  if (x) requestAnimationFrame(() => editor.current?.focus())
+                }}
+              />
+            )}
+            {anchor?.kind === "ui" && (
+              <header>
+                <span>
+                  {anchor.width} × {anchor.height} ·{" "}
+                  {Math.round(100 * anchor.x)}%, {Math.round(100 * anchor.y)}%
+                </span>
+                <button
+                  type="button"
+                  className="clearTime"
+                  onClick={() => onAnchor(null)}
+                >
+                  Clear pin
+                </button>
+              </header>
+            )}
             {inbox.media && (
               <header>
                 <b>{at == null ? "Whole video" : "At " + clock(at)}</b>
@@ -1988,6 +2038,11 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
                 {n.delivery || "Chat"} · {n.text.slice(0, 65)}
                 {n.text.length > 65 ? "…" : ""}
               </summary>
+              {n.anchor?.kind === "ui" && (
+                <code>
+                  {n.anchor.label} · {n.anchor.width} × {n.anchor.height}
+                </code>
+              )}
               {n.anchor?.kind === "code" && (
                 <code>
                   {n.anchor.name} · L{n.anchor.start}–{n.anchor.end} ·{" "}
