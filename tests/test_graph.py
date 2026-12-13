@@ -94,3 +94,32 @@ class TaskGraph(unittest.TestCase):
             status="verified", url="https://example.org/"
         )
         self.assertEqual(review_graph(data, cut, plan)[2]["status"], "passed")
+
+    def test_analysis_request_stops_before_worker_or_model(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from console import revise
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict("os.environ"),
+            patch.object(revise, "plan") as plan,
+            patch.object(revise, "rewrite") as rewrite,
+        ):
+            job = Path(tmp)
+            (job / "source.json").write_text(
+                json.dumps(
+                    {
+                        "note": "Dont iterate immediate. Do some deep error analysis before trying another iteration."
+                    }
+                )
+            )
+            revise.main(job.parent, job)
+            plan.assert_not_called()
+            rewrite.assert_not_called()
+            self.assertEqual(
+                json.loads((job / "work.jsonl").read_text())["status"], "paused"
+            )
+            self.assertFalse(revise.analysis_first("Rework the opening"))

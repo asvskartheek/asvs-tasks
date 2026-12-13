@@ -86,6 +86,8 @@ def review_graph(summary, review, plan):
     attempts = summary["attempts"]
     a = attempts[-1]
     history = summary["revisions"]
+    # An owner revision may open a new job before it produces any new cut.
+    history = [r for r in history if r.get("review", {}).get("time", 0) <= a["start"]]
     job = history[-1] if history else {}
     log = job.get("log", [])
 
@@ -291,7 +293,10 @@ def review_graph(summary, review, plan):
             )
         )
     nodes.append(node("publish", "Delivery", ["review"], children=delivery))
+    history = summary["revisions"]
     if history:
+        job = history[-1]
+        log = job.get("log", [])
         activity_checks = [[] for _ in log]
         from bisect import bisect_right
 
@@ -371,4 +376,16 @@ def review_graph(summary, review, plan):
                 ],
             )
         )
+        if log and log[-1]["status"] == "paused":
+            nodes[-1]["status"] = "paused"
+            nodes[-1]["children"].insert(
+                0,
+                node(
+                    "diagnosis",
+                    "Owner feedback",
+                    status="paused",
+                    decision=job["review"],
+                    evidence=log[-1]["detail"],
+                ),
+            )
     return resolve(nodes)

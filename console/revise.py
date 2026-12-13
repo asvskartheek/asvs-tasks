@@ -433,11 +433,26 @@ def package(parent, job, run):
     event(job, "Revise reel", "passed", "New cut ready for a fresh decision")
 
 
+def analysis_first(note):
+    import re
+
+    text = note.casefold().replace("’", "'")
+    return bool(re.search(
+        r"\b(?:don'?t|do not|hold off on)\s+(?:iterate|render|retry|generate|rewrite|start|re-?run)\b"
+        r"|\b(?:pause|hold off|stop iterating)\b"
+        r"|\b(?:analysis|analy[sz]e|diagnose|investigate)\b.{0,90}\b(?:before|first)\b",
+        text, re.S,
+    ))
+
+
 def main(parent, job):
     os.environ["ASVS_CHECK_LOG"] = str(job / "checks.jsonl")
     stage = "Improve create-video"
     try:
         decision = read(job / "source.json")
+        if analysis_first(decision["note"]):
+            event(job, "Error analysis", "paused", "Owner requested analysis before another iteration.")
+            return
         learn(parent, job)
         plan(parent, job, decision)
         learn(parent, job)

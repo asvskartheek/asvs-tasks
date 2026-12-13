@@ -1261,6 +1261,7 @@ function Lifecycle({ state, delivery, live, revisions, verifying }) {
       "Preparing review": 1,
       Verified: 1,
       "Awaiting review": 2,
+      "Revision paused": 2,
       Rejected: 2,
       Approved: 3,
       Publishing: 3,
@@ -1319,6 +1320,7 @@ function TaskGraph({ graph, wall, iteration }) {
   for (let i = 0; siblings?.length; i++) {
     const n =
       siblings.find((x) => x.id === selected[i]) ||
+      siblings.find((x) => x.status === "paused") ||
       (i === 0 &&
         siblings.find(
           (x) =>
@@ -1354,6 +1356,7 @@ function TaskGraph({ graph, wall, iteration }) {
   const status = (n) =>
     ({
       pending: "Queued",
+      paused: "Paused",
       waiting: n.id === "owner" && n.start ? "Your turn" : "Waiting",
       reused: "Reused",
       revise: "Revise",
@@ -1478,8 +1481,8 @@ function TaskGraph({ graph, wall, iteration }) {
         )}
         {parent.decision && (
           <p>
-            {parent.decision.action} · {stamp(parent.decision.time)} IST ·{" "}
-            {parent.decision.note}
+            {parent.decision.action} · {clock(parent.decision.at)} ·{" "}
+            {stamp(parent.decision.time)} IST · {parent.decision.note}
           </p>
         )}
         {report && (

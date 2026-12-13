@@ -472,6 +472,8 @@ def task_summary(root):
             if all(c.get("diagnosis") for c in summary["cycles"] if not c["review"])
             else "Analysis due"
         )
+    if decision and decision["action"] == "revise" and latest and latest[-1]["status"] == "paused":
+        state = "Revision paused"
     stages = [s for a in attempts for s in a["stages"]]
     delivery = progress(decision, lines(current / "delivery.jsonl"))
     if delivery and all(e["status"] == "verified" for e in delivery.values()):
@@ -517,6 +519,7 @@ def task_summary(root):
         ),
         verified=sum(a["status"] == "Verified" for a in attempts),
     )
+    graph_review = review
     if decision and decision["action"] == "revise" and history:
         review = None
     if __package__:
@@ -527,7 +530,7 @@ def task_summary(root):
         "steps"
     ]
     if plan and summary["attempts"]:
-        summary["graph"] = review_graph(summary, review, plan)
+        summary["graph"] = review_graph(summary, graph_review, plan)
     return summary, review
 
 
