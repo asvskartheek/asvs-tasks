@@ -35,6 +35,8 @@ def activity(spec):
             if t < spec["since"]:
                 continue
             payload = event["payload"]
+            if payload.get("thread_id", spec["thread"]) != spec["thread"]:
+                continue
             kind = payload["type"]
             if kind == "task_started":
                 state.update(active=True, start=t, turn=payload["turn_id"], updates=[])
@@ -51,7 +53,7 @@ def activity(spec):
                 body = " ".join(
                     c["text"]
                     for c in item.get("content", [])
-                    if c.get("type") == "text"
+                    if c.get("type") in ("text", "Text")
                 ).strip()
                 if not body or body.startswith(("<", " #", "/")):
                     continue

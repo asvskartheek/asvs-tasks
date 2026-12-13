@@ -544,7 +544,7 @@ def task_summary(root, *, sequential=False):
         from .definitions import history as policies
     else:
         from definitions import history as policies
-    summary["policies"]=policies(events)
+    summary["policies"] = policies(events)
     latest_plan = next(e for e in reversed(events) if e["status"] == "started")
     plan = latest_plan["forecast"]["steps"]
     summary["lastEvent"] = max(
@@ -619,6 +619,14 @@ def surfaces(summary, review=None):
     return result
 
 
+if __package__:
+    from .monitor import registry
+    from .feedback import submit, media
+else:
+    from monitor import registry
+    from feedback import submit, media
+
+
 class Handler(BaseHTTPRequestHandler):
     def send(self, body, mime="application/json", status=200, span=None):
         if not isinstance(body, bytes):
@@ -640,6 +648,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") != self.server.host:
             return self.send_error(403)
         root = self.server.root
+        if self.path == "/live" and getattr(self.server, "monitor", None):
+            return self.send((HERE / "index.html").read_bytes(), "text/html")
         if self.path == "/favicon.ico":
             return self.send(b"", status=204)
         if getattr(self.server, "monitor", None) and self.path.startswith("/messages"):
@@ -666,6 +676,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == url:
                 return self.send((HERE / file).read_bytes(), mime)
         if getattr(self.server, "monitor", None):
+            match = re.fullmatch(r"/preview/([a-z0-9_-]+)/([a-f0-9]{64})", self.path)
+            if match:
+                spec = registry(self.server.monitor).get(match[1], {})
+                if (media(spec) or {}).get("hash") == match[2]:
+                    return self.preview(Path(spec["media"]))
             return self.send_error(404)
         if self.path.startswith(("/video/", "/cover/")):
             root, _ = family(root)
@@ -687,7 +702,60 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(body, "video/mp4")
         self.send_error(404)
 
+    def preview(self, path):
+        with path.open("rb") as stream:
+            size = stream.seek(0, 2)
+            r = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+            start = int(r[1]) if r else 0
+            end = (
+                min(size - 1, int(r[2] or size - 1), start + 4 * 1024 * 1024 - 1)
+                if r
+                else size - 1
+            )
+            if start > end:
+                return self.send_error(416)
+            self.send_response(206 if r else 200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(end - start + 1))
+            if r:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.end_headers()
+            stream.seek(start)
+            try:
+                while stream.tell() <= end:
+                    buf = stream.read(min(131072, end - stream.tell() + 1))
+                    if not buf:
+                        break
+                    self.wfile.write(buf)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
     def do_POST(self):
+        if getattr(self.server, "monitor", None) and self.path == "/feedback":
+            if (
+                self.headers.get("Host") != self.server.host
+                or self.headers.get("Origin") != "http://" + self.server.host
+                or self.headers.get("Content-Type") != "application/json"
+            ):
+                return self.send_error(403)
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if not 0 < n <= 12000:
+                    raise ValueError()
+                body = json.loads(self.rfile.read(n))
+                spec = registry(self.server.monitor)[body["task"]]
+                data, _ = task_summary(Path(spec["path"]))
+                status = submit(
+                    self.server.monitor, spec, body, data["attempts"][-1]["start"]
+                )
+                return self.send({"status": status})
+            except (ValueError, KeyError, TypeError, AttributeError, OSError):
+                return self.send(
+                    {"error": "Task or preview changed. Check the selected task."},
+                    status=409,
+                )
         if (
             getattr(self.server, "monitor", None)
             or self.path != "/decision"

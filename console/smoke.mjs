@@ -10,6 +10,10 @@ try {
   await page.goto("http://127.0.0.1:4817")
   await page.waitForSelector("h1", { timeout: 4000 })
   console.log((await page.locator("body").innerText()).slice(0, 350))
+  if(await page.locator(".currentWork").count()){
+    assert.equal(await page.locator(".lifecycle:visible,.taskgraph:visible").count(),0)
+    await page.locator(".previous > summary").click()
+  }
   const graph = page.locator(".taskgraph")
   if (await graph.count()) {
     const task = (name) => graph.getByRole("button", { name })

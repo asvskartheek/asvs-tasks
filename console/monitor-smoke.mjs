@@ -29,6 +29,11 @@ try {
     assert.equal(JSON.parse(messages[5].updateDataModel.value.payload), null)
     assert.equal(await page.locator("#checkpoint").count(), 0)
     if (payload.task) {
+      if(payload.task.recordedState){
+        assert.equal(await page.locator(".lifecycle:visible,.taskgraph:visible").count(),0)
+        assert(await page.locator(".currentWork").isVisible())
+        await page.locator(".previous > summary").click()
+      }
       const definition = page.locator(".definition")
       assert((await definition.innerText()).includes("Instance"))
       assert((await definition.innerText()).includes(payload.instanceKey))

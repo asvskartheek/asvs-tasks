@@ -14,8 +14,10 @@ def registry(file):
 
 if __package__:
     from .activity import activity
+    from .feedback import feedback
 else:
     from activity import activity
+    from feedback import feedback
 
 
 def portfolio(file, selected, summarize):
@@ -53,7 +55,10 @@ def portfolio(file, selected, summarize):
                 task["elapsed"] = (
                     data["now"] if session.get("active") else session["end"]
                 ) - task["started"]
+            feedback(file, spec, data)
             card.update(
+                session=session if task.get("recordedState") else None,
+                openFindings=task.get("openFindings", 0),
                 state=task["state"],
                 stage=active,
                 elapsed=task["elapsed"],

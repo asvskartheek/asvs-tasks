@@ -839,9 +839,13 @@ function TimeLedger({
   const phase = latest.stages.at(-1)
   const revision = revisions.at(-1)
   const last = revision?.log.at(-1)
-  const ended = ["Published", "Rejected", "Completed", "Verified"].includes(
-    task.state,
-  )
+  const ended = [
+    "Published",
+    "Rejected",
+    "Completed",
+    "Verified",
+    "Session ended",
+  ].includes(task.state)
   const stop = ended ? task.started + task.elapsed : now
   const gaps = attempts.flatMap((a, i) => {
     if (!a.end) return []
@@ -1612,16 +1616,17 @@ function Board({ data }) {
       <section className="portfolio" aria-label="Tracked tasks">
         <header>
           <b>Task Console</b>
-          <span>{board.cards.length} tasks · Read only</span>
+          <span>{board.cards.length} tasks</span>
         </header>
         <div>
           {board.cards.map((c) => {
-            const moving = c.remaining != null
+            const moving = c.remaining != null || c.session?.active
             const delta = Math.max(0, wall - c.now)
             const done = [
               "Published",
               "Rejected",
               "Verified",
+              "Session ended",
               "Completed",
             ].includes(c.state)
             const left = c.remaining - delta
@@ -1635,30 +1640,49 @@ function Board({ data }) {
               >
                 <strong>{c.label}</strong>
                 <small>{c.stage?.length ? c.stage.join(" + ") : c.state}</small>
-                {c.total > 0 && (
+                {c.session ? (
                   <>
-                    <div className="stripes">
-                      {Array.from({ length: c.total }, (_, i) => (
-                        <i key={i} data-status={c.phases[i]} />
-                      ))}
-                    </div>
+                    <div
+                      className={
+                        c.session.active ? "activityPulse" : "activityStop"
+                      }
+                    />
                     <footer>
                       <time>
-                        {elapsed >= 3600
-                          ? Math.floor(elapsed / 3600) +
-                            ":" +
-                            clock(elapsed % 3600).padStart(5, "0")
-                          : clock(elapsed)}
+                        {clock(
+                          (c.session.active ? wall : c.session.end) -
+                            c.session.start,
+                        )}
                       </time>
-                      <span>
-                        {moving
-                          ? left > 0
-                            ? "ETA " + stamp(c.now + c.remaining)
-                            : "Over estimate"
-                          : "Iteration " + c.iteration}
-                      </span>
+                      <span>{c.session.active ? "Working" : "Ended"}</span>
                     </footer>
                   </>
+                ) : (
+                  c.total > 0 && (
+                    <>
+                      <div className="stripes">
+                        {Array.from({ length: c.total }, (_, i) => (
+                          <i key={i} data-status={c.phases[i]} />
+                        ))}
+                      </div>
+                      <footer>
+                        <time>
+                          {elapsed >= 3600
+                            ? Math.floor(elapsed / 3600) +
+                              ":" +
+                              clock(elapsed % 3600).padStart(5, "0")
+                            : clock(elapsed)}
+                        </time>
+                        <span>
+                          {moving
+                            ? left > 0
+                              ? "ETA " + stamp(c.now + c.remaining)
+                              : "Over estimate"
+                            : "Iteration " + c.iteration}
+                        </span>
+                      </footer>
+                    </>
+                  )
                 )}
               </a>
             )
@@ -1763,7 +1787,149 @@ function Definition({ policies, taskType, instanceKey, task, board, rows }) {
   )
 }
 
+function Inbox({ inbox, session, instanceKey, task, wall }) {
+  const [draft, set] = useState("")
+  const [at, mark] = useState(null)
+  const [busy, lock] = useState(false)
+  const [status, show] = useState("")
+  const player = useRef(null)
+  const [id, renew] = useState(() => crypto.randomUUID())
+  const last = session?.updates?.at(-1)
+  const latest = inbox?.notes[0]
+  if (!inbox) return null
+  async function send() {
+    lock(true)
+    try {
+      const r = await fetch("/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          task: instanceKey,
+          id,
+          token: inbox.token,
+          note: draft,
+          at,
+        }),
+      })
+      const result = await r.json()
+      if (!r.ok) throw Error(result.error)
+      show(result.status)
+      renew(crypto.randomUUID())
+      set("")
+      mark(null)
+      await sync()
+    } catch (e) {
+      show(e.message)
+    } finally {
+      lock(false)
+    }
+  }
+  return (
+    <section className="inbox">
+      {last && !task.recordedState && (
+        <details open={Boolean(task.recordedState)}>
+          <summary>
+            {session.active ? "Session active" : "Last session update"} ·{" "}
+            {stamp(last.time)} IST
+          </summary>
+          <p>{last.text}</p>
+        </details>
+      )}
+      <details className="compose">
+        <summary>
+          {inbox.media ? "Review video & send feedback" : "Send feedback"} ·{" "}
+          {instanceKey}
+        </summary>
+        <div className="feedbackform">
+          {inbox.media && (
+            <div>
+              <video
+                ref={player}
+                controls
+                preload="none"
+                playsInline
+                src={"/preview/" + instanceKey + "/" + inbox.media.hash}
+              />
+              <small>
+                {inbox.media.name} · {inbox.media.hash.slice(0, 10)}
+              </small>
+            </div>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              send()
+            }}
+          >
+            <textarea
+              aria-label="Task feedback"
+              disabled={busy}
+              maxLength={2400}
+              value={draft}
+              placeholder="What should change?"
+              onChange={(e) => set(e.target.value)}
+            />
+            <div>
+              {inbox.media && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    player.current.pause()
+                    mark(at == null ? player.current.currentTime : null)
+                  }}
+                >
+                  {at == null ? "Mark time" : clock(at) + " ×"}
+                </button>
+              )}
+              <button type="submit" disabled={busy || !draft.trim()}>
+                {busy ? "Sending…" : "Send to task session"}
+              </button>
+            </div>
+            <output>{status}</output>
+          </form>
+        </div>
+      </details>
+      {latest && (
+        <div className="findings">
+          <header>
+            <b>
+              Feedback{" "}
+              {task.openFindings > 0 ? "· " + task.openFindings + " open" : ""}
+            </b>
+            <small>
+              {latest.source} · {stamp(latest.time)} IST
+            </small>
+          </header>
+          {inbox.notes.map((n, i) => (
+            <details key={n.id} open={i === 0}>
+              <summary>
+                {n.iteration ? "Iteration #" + n.iteration : "Task"}
+                {n.at != null ? " · " + clock(n.at) : ""} ·{" "}
+                {n.delivery || "Chat"} · {n.text.slice(0, 65)}
+                {n.text.length > 65 ? "…" : ""}
+              </summary>
+              <p>{n.text}</p>
+              {n.findings.map((f) => (
+                <div key={f.id}>
+                  <b>{f.passed ? "✓" : "○"}</b> {f.text}
+                  {f.evidence && (
+                    <p>
+                      {f.method} · {f.evidence}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </details>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 function Run({
+  session,
+  inbox,
   taskType,
   instanceKey,
   policies = [],
@@ -1789,7 +1955,15 @@ function Run({
   const live = remaining != null
   React.useEffect(() => {
     tick(now)
-    if (["Published", "Rejected", "Completed", "Verified"].includes(task.state))
+    if (
+      [
+        "Published",
+        "Rejected",
+        "Completed",
+        "Verified",
+        "Session ended",
+      ].includes(task.state)
+    )
       return
     const since = performance.now()
     const id = setInterval(
@@ -1798,9 +1972,13 @@ function Run({
     )
     return () => clearInterval(id)
   }, [now, task.state])
-  const ended = ["Published", "Rejected", "Completed", "Verified"].includes(
-    task.state,
-  )
+  const ended = [
+    "Published",
+    "Rejected",
+    "Completed",
+    "Verified",
+    "Session ended",
+  ].includes(task.state)
   const current = rows.find((r) => active(r.status))
   const last = attempts.at(-1)
   const total = (a) => Math.max(0, (a.end ?? wall) - a.start)
@@ -1831,138 +2009,196 @@ function Run({
         </nav>
       )}
       <h1>{title}</h1>
-      <Definition {...{ policies, taskType, instanceKey, task, board, rows }} />
-      <section className="overview">
-        <header>
-          <b>
-            {live
-              ? names[current?.name] ||
-                rows
-                  .filter((r) => active(r.status))
-                  .map((r) => r.name)
-                  .join(" + ") ||
-                "Running"
-              : failed && task.state === "Needs attention"
-                ? last.failure
-                  ? last.failure.method + " failed · " + last.failure.reason
-                  : "Stopped at " + (names[failed.name] || failed.name)
-                : task.state}
-          </b>
-          {live && (
-            <span className="eta">
-              {left ? "ETA " + stamp(wall + left) + " IST" : "Over estimate"}
+      {task.recordedState && (
+        <section className="overview currentWork">
+          <header>
+            <b>{session.active ? "Working" : "Session ended"}</b>
+            <span className="elapsed">
+              {duration((session.active ? wall : session.end) - session.start)}
             </span>
+          </header>
+          {session.active && (
+            <div
+              className="activityPulse"
+              role="progressbar"
+              aria-label="Session running"
+            />
           )}
-          <span className="elapsed">
-            {duration(task.elapsed + (ended ? 0 : wall - now))} elapsed
-          </span>
-        </header>
-        <div
-          className="rail"
-          role="progressbar"
-          aria-label="Iteration progress"
-          aria-valuenow={Math.floor(progress)}
-        >
-          <div
-            className={live ? "motion" : failed ? "paused" : ""}
-            style={{ width: progress + "%" }}
-          />
-        </div>
-        <TimeLedger
+          {session.updates?.length > 0 && (
+            <>
+              <p>{session.updates.at(-1).text}</p>
+              <details>
+                <summary>
+                  Activity · updated {stamp(session.updates.at(-1).time)} IST
+                </summary>
+                {session.updates
+                  .slice(0, -1)
+                  .reverse()
+                  .map((x) => (
+                    <p key={x.time}>
+                      <time>{stamp(x.time)}</time> {x.text}
+                    </p>
+                  ))}
+              </details>
+            </>
+          )}
+        </section>
+      )}
+      <Inbox
+        key={inbox?.token}
+        {...{ inbox, session, instanceKey, task, wall }}
+      />
+      <History task={task} n={last.iteration}>
+        <Definition
+          {...{ policies, taskType, instanceKey, task, board, rows }}
+        />
+        {!task.recordedState && (
+          <section className="overview">
+            <header>
+              <b>
+                {live
+                  ? names[current?.name] ||
+                    rows
+                      .filter((r) => active(r.status))
+                      .map((r) => r.name)
+                      .join(" + ") ||
+                    "Running"
+                  : failed && task.state === "Needs attention"
+                    ? last.failure
+                      ? last.failure.method + " failed · " + last.failure.reason
+                      : "Stopped at " + (names[failed.name] || failed.name)
+                    : task.state}
+              </b>
+              {live && (
+                <span className="eta">
+                  {left
+                    ? "ETA " + stamp(wall + left) + " IST"
+                    : "Over estimate"}
+                </span>
+              )}
+              <span className="elapsed">
+                {duration(task.elapsed + (ended ? 0 : wall - now))} elapsed
+              </span>
+            </header>
+            <div
+              className="rail"
+              role="progressbar"
+              aria-label="Iteration progress"
+              aria-valuenow={Math.floor(progress)}
+            >
+              <div
+                className={live ? "motion" : failed ? "paused" : ""}
+                style={{ width: progress + "%" }}
+              />
+            </div>
+            <TimeLedger
+              attempts={attempts}
+              now={wall}
+              revisions={revisions}
+              decisions={decisions}
+              task={task}
+              live={live}
+              total={total}
+            />
+          </section>
+        )}
+        {!task.recordedState &&
+          rows.some((r) => r.name === "visual-review") && (
+            <Lifecycle
+              state={task.state}
+              delivery={delivery}
+              verifying={
+                current?.name === "visual-review" ||
+                current?.status === "verifying" ||
+                (!live && failed?.name === "visual-review")
+              }
+              live={live}
+              revisions={revisions}
+            />
+          )}
+        <TaskGraph graph={graph} wall={wall} iteration={last.iteration} />
+        <Analysis cycles={cycles} revisions={revisions} />
+        <Regression revisions={revisions} attempts={attempts} />
+        <Explorer
           attempts={attempts}
-          now={wall}
-          revisions={revisions}
           decisions={decisions}
-          task={task}
-          live={live}
+          revisions={revisions}
+          wall={wall}
           total={total}
         />
-      </section>
-      {rows.some((r) => r.name === "visual-review") && (
-        <Lifecycle
-          state={task.state}
-          delivery={delivery}
-          verifying={
-            current?.name === "visual-review" ||
-            current?.status === "verifying" ||
-            (!live && failed?.name === "visual-review")
-          }
-          live={live}
-          revisions={revisions}
-        />
-      )}
-      <TaskGraph graph={graph} wall={wall} iteration={last.iteration} />
-      <Analysis cycles={cycles} revisions={revisions} />
-      <Regression revisions={revisions} attempts={attempts} />
-      <Explorer
-        attempts={attempts}
-        decisions={decisions}
-        revisions={revisions}
-        wall={wall}
-        total={total}
-      />
-      <details className="analysis">
-        <summary>Performance & stage outcomes</summary>
-        {calls.length > 0 && (
-          <p>
-            Estimated agent cost · $
-            {calls.reduce((n, r) => n + r.usd, 0).toFixed(3)} across{" "}
-            {calls.length} calls with reported costs
-          </p>
-        )}
-        <p>
-          {task.renders} renders · {task.retries} retries · {task.reused} reused
-          steps · {task.verified} verified iterations
-        </p>
-        {Object.entries(names).map(([name, label]) => {
-          const all = attempts.flatMap((a) =>
-            a.stages.filter((s) => s.name === name),
-          )
-          const measured = all.filter((s) => s.work != null)
-          const enters = attempts.filter((a) =>
-            a.stages.some((s) => s.name === name),
-          ).length
-          const advanced = all.filter((s) => done(s.status)).length
-          return (
-            <p key={name}>
-              <b>{label}</b> · {advanced} of {enters} advanced · Median{" "}
-              {fmt(quantile(measured.map(total), 0.5))} · P95{" "}
-              {fmt(quantile(measured.map(total), 0.95))}
-            </p>
-          )
-        })}
-      </details>
-      {revisions.length > 0 && (
         <details className="analysis">
-          <summary>
-            Improve create-video · {revisions.length} owner revisions
-          </summary>
-          <ReviewHistory attempts={attempts} />
-          {revisions.map((r, i) => (
-            <section key={r.review.time}>
-              <b>Revision {i + 1}</b>
-              <p>{r.review.note}</p>
-              <p>{r.brief?.criterion}</p>
-              <Comparison
-                number={i + 1}
-                record={r.comparison}
-                decision={decisions.find(
-                  (d) => d.sha256 === r.comparison?.hashes[1],
-                )}
-              />
-              <details>
-                <summary>Revision events</summary>
-                {r.log.map((e) => (
-                  <p key={e.time}>
-                    <code>{stamp(e.time)}</code> {e.stage} · {e.detail}
-                  </p>
-                ))}
-              </details>
-            </section>
-          ))}
+          <summary>Performance & stage outcomes</summary>
+          {calls.length > 0 && (
+            <p>
+              Estimated agent cost · $
+              {calls.reduce((n, r) => n + r.usd, 0).toFixed(3)} across{" "}
+              {calls.length} calls with reported costs
+            </p>
+          )}
+          <p>
+            {task.renders} renders · {task.retries} retries · {task.reused}{" "}
+            reused steps · {task.verified} verified iterations
+          </p>
+          {Object.entries(names).map(([name, label]) => {
+            const all = attempts.flatMap((a) =>
+              a.stages.filter((s) => s.name === name),
+            )
+            const measured = all.filter((s) => s.work != null)
+            const enters = attempts.filter((a) =>
+              a.stages.some((s) => s.name === name),
+            ).length
+            const advanced = all.filter((s) => done(s.status)).length
+            return (
+              <p key={name}>
+                <b>{label}</b> · {advanced} of {enters} advanced · Median{" "}
+                {fmt(quantile(measured.map(total), 0.5))} · P95{" "}
+                {fmt(quantile(measured.map(total), 0.95))}
+              </p>
+            )
+          })}
         </details>
-      )}
+        {revisions.length > 0 && (
+          <details className="analysis">
+            <summary>
+              Improve create-video · {revisions.length} owner revisions
+            </summary>
+            <ReviewHistory attempts={attempts} />
+            {revisions.map((r, i) => (
+              <section key={r.review.time}>
+                <b>Revision {i + 1}</b>
+                <p>{r.review.note}</p>
+                <p>{r.brief?.criterion}</p>
+                <Comparison
+                  number={i + 1}
+                  record={r.comparison}
+                  decision={decisions.find(
+                    (d) => d.sha256 === r.comparison?.hashes[1],
+                  )}
+                />
+                <details>
+                  <summary>Revision events</summary>
+                  {r.log.map((e) => (
+                    <p key={e.time}>
+                      <code>{stamp(e.time)}</code> {e.stage} · {e.detail}
+                    </p>
+                  ))}
+                </details>
+              </section>
+            ))}
+          </details>
+        )}
+      </History>
     </section>
+  )
+}
+function History({ task, n, children }) {
+  return task.recordedState ? (
+    <details className="previous">
+      <summary>Previous work · through iteration #{n}</summary>
+      {children}
+    </details>
+  ) : (
+    children
   )
 }
 function Review({ review }) {
