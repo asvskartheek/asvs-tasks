@@ -275,6 +275,31 @@ const series = {
   "visual-review": "#dd8538",
   other: "#a5afc0",
 }
+function intervals(attempt, duration) {
+  const end = attempt.start + duration
+  const cuts = [
+    ...new Set([
+      attempt.start,
+      end,
+      ...attempt.stages.flatMap((s) => [s.start, s.end ?? end]),
+    ]),
+  ]
+    .filter((t) => t >= attempt.start && t <= end)
+    .sort((a, b) => a - b)
+  return cuts.slice(1).flatMap((t, i) => {
+    const active = attempt.stages.filter(
+      (s) => s.start <= cuts[i] && (s.end ?? end) >= t,
+    )
+    return active.length
+      ? [
+          {
+            name: active.length > 1 ? "overlap" : active[0].name,
+            seconds: t - cuts[i],
+          },
+        ]
+      : []
+  })
+}
 function DurationChart({ attempts, total, num, onPick }) {
   const longest = Math.max(1, ...attempts.map(total))
   const unit =
@@ -285,12 +310,29 @@ function DurationChart({ attempts, total, num, onPick }) {
   const ticks = Array.from({ length: ceiling / unit + 1 }, (_, i) => i * unit)
   const [by, setBy] = useState("Stages")
   const byMethod = by === "Checks"
+  const keys = [
+    ...new Set(attempts.flatMap((a) => a.stages.map((s) => s.name))),
+  ]
+  if (
+    attempts.some((a) =>
+      intervals(a, total(a)).some((i) => i.name === "overlap"),
+    )
+  )
+    keys.push("overlap")
+  const labels = Object.fromEntries(keys.map((k) => [k, names[k] || k]))
+  const palette = Object.fromEntries(
+    keys.map((k, i) => [k, series[k] || Object.values(series)[i % 4]]),
+  )
+  if (keys.includes("overlap")) {
+    labels.overlap = "Parallel work"
+    palette.overlap = "#9652bc"
+  }
   const legend = byMethod
     ? { Code: "Code", D1: "D1", Agent: "Agent", other: "Other run time" }
-    : { ...names, other: "Overhead" }
+    : { ...labels, other: "Overhead" }
   const colors = byMethod
     ? { Code: "#2553b5", D1: "#00715e", Agent: "#7842af", other: "#c6d1e3" }
-    : series
+    : { ...palette, other: series.other }
   return (
     <>
       <div className="legend">
@@ -343,14 +385,12 @@ function DurationChart({ attempts, total, num, onPick }) {
               }
               continue
             }
-            const key = Object.hasOwn(names, s.name) ? s.name : "other"
-            const length = Math.min(
-              widths.other,
-              Math.max(0, (s.end ?? a.end ?? a.start + duration) - s.start),
-            )
-            widths.other -= length
-            widths[key] = (widths[key] || 0) + length
           }
+          if (!byMethod)
+            for (const { name, seconds } of intervals(a, duration)) {
+              widths.other = Math.max(0, widths.other - seconds)
+              widths[name] = (widths[name] || 0) + seconds
+            }
           const parts = Object.keys(colors).filter((k) => widths[k] > 0)
           const label = [
             "#" +
@@ -628,7 +668,8 @@ function Explorer({ attempts, decisions, revisions, wall, total }) {
           <strong>
             {chosen
               ? "Iteration " + num + " · " + shortTime(total(chosen))
-              : attempts.length + " iterations started"}
+              : attempts.length +
+                (attempts.length === 1 ? " iteration" : " iterations")}
           </strong>
           <select
             aria-label="Iteration"
@@ -691,7 +732,7 @@ function Explorer({ attempts, decisions, revisions, wall, total }) {
             {chosen.stages.map((s) => (
               <details key={s.start}>
                 <summary>
-                  {names[s.name]} · {shortTime(total(s))}
+                  {names[s.name] || s.name} · {shortTime(total(s))}
                 </summary>
                 <small>
                   {s.status} · Attempt {s.attempt}{" "}
@@ -798,7 +839,9 @@ function TimeLedger({
   const phase = latest.stages.at(-1)
   const revision = revisions.at(-1)
   const last = revision?.log.at(-1)
-  const ended = ["Published", "Rejected"].includes(task.state)
+  const ended = ["Published", "Rejected", "Completed", "Verified"].includes(
+    task.state,
+  )
   const stop = ended ? task.started + task.elapsed : now
   const gaps = attempts.flatMap((a, i) => {
     if (!a.end) return []
@@ -1556,7 +1599,83 @@ function TaskGraph({ graph, wall, iteration }) {
   )
 }
 
+function Board({ data }) {
+  const [wall, setWall] = useState(Date.now() / 1000)
+  React.useEffect(() => {
+    const t = setInterval(() => setWall(Date.now() / 1000), 250)
+    return () => clearInterval(t)
+  }, [])
+  const { board } = data
+  if (!board) return <Run {...data} />
+  return (
+    <>
+      <section className="portfolio" aria-label="Tracked tasks">
+        <header>
+          <b>Task Console</b>
+          <span>{board.cards.length} tasks · Read only</span>
+        </header>
+        <div>
+          {board.cards.map((c) => {
+            const moving = c.remaining != null
+            const delta = Math.max(0, wall - c.now)
+            const done = [
+              "Published",
+              "Rejected",
+              "Verified",
+              "Completed",
+            ].includes(c.state)
+            const left = c.remaining - delta
+            const elapsed = c.elapsed + (done ? 0 : delta)
+            return (
+              <a
+                key={c.id}
+                href={"#task=" + c.id}
+                aria-current={c.id === board.selected ? "page" : undefined}
+                data-live={moving}
+              >
+                <strong>{c.label}</strong>
+                <small>{c.stage?.length ? c.stage.join(" + ") : c.state}</small>
+                {c.total > 0 && (
+                  <>
+                    <div className="stripes">
+                      {Array.from({ length: c.total }, (_, i) => (
+                        <i key={i} data-status={c.phases[i]} />
+                      ))}
+                    </div>
+                    <footer>
+                      <time>
+                        {elapsed >= 3600
+                          ? Math.floor(elapsed / 3600) +
+                            ":" +
+                            clock(elapsed % 3600).padStart(5, "0")
+                          : clock(elapsed)}
+                      </time>
+                      <span>
+                        {moving
+                          ? left > 0
+                            ? "ETA " + stamp(c.now + c.remaining)
+                            : "Over estimate"
+                          : "Iteration " + c.iteration}
+                      </span>
+                    </footer>
+                  </>
+                )}
+              </a>
+            )
+          })}
+        </div>
+      </section>
+      {data.task ? (
+        <Run key={board.selected} {...data} />
+      ) : (
+        <h1>Feed unavailable</h1>
+      )}
+    </>
+  )
+}
+
 function Run({
+  board,
   graph = [],
   cycles = [],
   delivery = {},
@@ -1578,7 +1697,8 @@ function Run({
   const live = remaining != null
   React.useEffect(() => {
     tick(now)
-    if (["Published", "Rejected"].includes(task.state)) return
+    if (["Published", "Rejected", "Completed", "Verified"].includes(task.state))
+      return
     const since = performance.now()
     const id = setInterval(
       () => tick(now + (performance.now() - since) / 1000),
@@ -1586,7 +1706,9 @@ function Run({
     )
     return () => clearInterval(id)
   }, [now, task.state])
-  const ended = ["Published", "Rejected"].includes(task.state)
+  const ended = ["Published", "Rejected", "Completed", "Verified"].includes(
+    task.state,
+  )
   const current = rows.find((r) => active(r.status))
   const last = attempts.at(-1)
   const total = (a) => Math.max(0, (a.end ?? wall) - a.start)
@@ -1610,20 +1732,27 @@ function Run({
   )
   return (
     <section className="dashboard">
-      <nav>
-        <b>Task Console</b>
-        <em className={live ? "live" : ""}>{task.state}</em>
-      </nav>
+      {!board && (
+        <nav>
+          <b>Task Console</b>
+          <em className={live ? "live" : ""}>{task.state}</em>
+        </nav>
+      )}
       <h1>{title}</h1>
       <section className="overview">
         <header>
           <b>
             {live
-              ? names[current?.name] || "Running"
+              ? names[current?.name] ||
+                rows
+                  .filter((r) => active(r.status))
+                  .map((r) => r.name)
+                  .join(" + ") ||
+                "Running"
               : failed && task.state === "Needs attention"
                 ? last.failure
                   ? last.failure.method + " failed · " + last.failure.reason
-                  : "Stopped at " + names[failed.name]
+                  : "Stopped at " + (names[failed.name] || failed.name)
                 : task.state}
           </b>
           {live && (
@@ -1656,17 +1785,19 @@ function Run({
           total={total}
         />
       </section>
-      <Lifecycle
-        state={task.state}
-        delivery={delivery}
-        verifying={
-          current?.name === "visual-review" ||
-          current?.status === "verifying" ||
-          (!live && failed?.name === "visual-review")
-        }
-        live={live}
-        revisions={revisions}
-      />
+      {rows.some((r) => r.name === "visual-review") && (
+        <Lifecycle
+          state={task.state}
+          delivery={delivery}
+          verifying={
+            current?.name === "visual-review" ||
+            current?.status === "verifying" ||
+            (!live && failed?.name === "visual-review")
+          }
+          live={live}
+          revisions={revisions}
+        />
+      )}
       <TaskGraph graph={graph} wall={wall} iteration={last.iteration} />
       <Analysis cycles={cycles} revisions={revisions} />
       <Regression revisions={revisions} attempts={attempts} />
@@ -1909,7 +2040,7 @@ const catalog = new Catalog(
   "https://asvs-tasks.invalid/catalog/task-v1.json",
   "1.0",
   [
-    widget("Run", (data) => <Run {...data} />),
+    widget("Run", (data) => <Board data={data} />),
     widget("Review", (data) =>
       data ? <Review key={data.version} review={data} /> : null,
     ),
@@ -1921,9 +2052,12 @@ const root = createRoot(document.querySelector("main"))
 let installed = false
 async function sync() {
   try {
-    const r = await fetch("/messages")
+    const route = location.hash
+    const id = route.match(/^#task=([a-z0-9_-]+)$/)?.[1]
+    const r = await fetch(id ? "/messages?task=" + id : "/messages")
     if (!r.ok) throw Error("Offline")
     const messages = await r.json()
+    if (location.hash !== route) return
     processor.processMessages(
       installed ? messages.filter((m) => m.updateDataModel) : messages,
     )
@@ -1946,3 +2080,5 @@ async function poll() {
   setTimeout(poll, 2000)
 }
 poll()
+
+window.addEventListener("hashchange", sync)

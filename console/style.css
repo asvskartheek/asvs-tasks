@@ -897,3 +897,97 @@ main:has(#checkpoint) :is(.analysis, .explorer) {
 #checkpoint {
   --fx-noise: none;
 }
+.portfolio {
+  margin-bottom: 24px;
+}
+.portfolio header {
+  margin: 0 0 12px;
+  color: #435570;
+}
+.portfolio > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 12px;
+}
+.portfolio a {
+  display: grid;
+  gap: 5px;
+  border: 1px solid #dbe1eb;
+  border-radius: 12px;
+  background: white;
+  padding: 14px 16px;
+  color: #152137;
+  text-decoration: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.portfolio a:hover {
+  border-color: #91a3ce;
+}
+.portfolio a[aria-current] {
+  border-color: #3657d6;
+  box-shadow: 0 0 0 1px #3657d6;
+  background: #f3f6ff;
+}
+.portfolio small {
+  color: #54617b;
+  font: 500 13px system-ui;
+}
+.portfolio a[data-live="true"] small {
+  color: #2053c3;
+}
+.stripes {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 4px;
+}
+.stripes i {
+  flex: 1;
+  height: 5px;
+  border-radius: 4px;
+  background: #e1e6f0;
+}
+.stripes
+  :is(
+    [data-status="passed"],
+    [data-status="reused"],
+    [data-status="rechecked"]
+  ) {
+  background: #1a9481;
+}
+.stripes :is([data-status="running"], [data-status="verifying"]) {
+  background: linear-gradient(90deg, #3356df, #91affa, #3356df);
+  background-size: 200%;
+  animation: travelling 2s linear infinite;
+}
+.stripes :is([data-status="failed"], [data-status="timeout"]) {
+  background: #cc581c;
+}
+@keyframes travelling {
+  to {
+    background-position: -200%;
+  }
+}
+.portfolio footer {
+  display: flex;
+  justify-content: space-between;
+  color: #52637a;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 620px) {
+  .portfolio > div {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+  .portfolio a {
+    grid-template-columns: 1fr auto;
+    padding: 9px 12px;
+  }
+  .portfolio .stripes {
+    grid-column: 1;
+  }
+  .portfolio footer {
+    gap: 9px;
+  }
+}

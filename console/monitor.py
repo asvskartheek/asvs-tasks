@@ -1,0 +1,53 @@
+"""Read-only portfolio of explicitly registered run directories."""
+
+import json
+import re
+from pathlib import Path
+
+
+def registry(file):
+    data = json.loads(Path(file).read_text())
+    if not data or any(not re.fullmatch(r"[a-z0-9_-]{1,64}", k) for k in data):
+        raise ValueError("Expected named task directories")
+    return data
+
+
+def portfolio(file, selected, summarize):
+    tasks = registry(file)
+    selected = selected or next(iter(tasks))
+    if selected not in tasks:
+        raise KeyError(selected)
+    cards = []
+    detail = None
+    for key, spec in tasks.items():
+        card = dict(id=key, label=spec.get("label", key))
+        cards.append(card)
+        try:
+            root = Path(spec["path"])
+            data, _ = summarize(root, sequential=spec.get("sequential", False))
+            task = data["task"]
+            active = [
+                r["name"]
+                for r in data["rows"]
+                if r["status"] in ("running", "verifying")
+            ]
+            card.update(
+                state=task["state"],
+                stage=active,
+                elapsed=task["elapsed"],
+                remaining=data["remaining"],
+                iteration=task["iterations"],
+                now=data["now"],
+                updated=data["lastEvent"],
+                passed=sum(
+                    r["status"] in ("passed", "reused", "rechecked")
+                    for r in data["rows"]
+                ),
+                total=len(data["rows"]),
+                phases=[r["status"] for r in data["rows"]],
+            )
+            if selected == key:
+                detail = data
+        except (OSError, ValueError, IndexError, KeyError, TypeError, StopIteration):
+            card["state"] = "Feed unavailable"
+    return dict(detail=detail, selected=selected, cards=cards)

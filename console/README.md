@@ -232,3 +232,47 @@ preview experiments and revision events. A recorded event alone grants no approv
 
 The graph projects runtime evidence. The runner enforces dependencies, and
 the publishing path separately verifies the signed decision against the current cut.
+
+## Monitor several sessions
+
+Start the read-only server with `python3 server.py ../runs/primary --monitor ../runs/sessions.json`.
+The registry is a local allowlist. The first entry opens by default. A link such as
+`http://127.0.0.1:4817/#task=design` selects a task. The server reads the registry
+on every poll. It never starts revision workers, serves media or accepts decisions
+in monitor mode. The owning session retains all controls.
+
+```json
+{
+  "design": {"label":"Design","path":"/absolute/path/to/a/run"},
+  "build": {"label":"Build","path":"/absolute/path/to/another/run","sequential":true}
+}
+```
+
+Use sequential only for a known serial producer whose forecast omits dependencies.
+Each root has its own live.jsonl, checks.jsonl and revision history. A missing feed
+leaves the others available. No recorded checks means no verification count.
+
+## Emit events from another agent session
+
+Use a separate directory for each task and reuse it for its iterations. From the console directory,
+create a plan in an ignored runs directory.
+
+```json
+{"title":"Example task","steps":[
+  {"step":"Collect","needs":[],"seconds":30},
+  {"step":"Inspect","needs":["Collect"],"seconds":20}
+]}
+```
+
+```sh
+python3 track.py ../runs/example start --plan ../runs/plan.json
+python3 track.py ../runs/example running Collect
+python3 track.py ../runs/example verifying Collect
+python3 track.py ../runs/example passed Collect "Replace with actual verification evidence"
+```
+
+Record events at work boundaries. Each pass requires a verification phase and evidence.
+Use failed with a reason to close a failed iteration. A join requires all prerequisites.
+The adapter records events only. Its parallel ETA uses the longest remaining dependency
+path. The stacked chart counts overlapping stage time once. Test a live monitor with
+`node monitor-smoke.mjs` on port 4817.

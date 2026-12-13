@@ -22,7 +22,10 @@ try {
       )
       assert(await graph.locator(".level1 path").count())
       await task(/^Owner review/).click()
-      assert.match(await graph.locator(":scope > header").innerText(), /Owner review/)
+      assert.match(
+        await graph.locator(":scope > header").innerText(),
+        /Owner review/,
+      )
     }
   }
   const bar = page.getByRole("progressbar")
@@ -33,7 +36,10 @@ try {
   const old = await page.locator(".elapsed").last().innerText()
   if (
     !["Published", "Rejected"].includes(
-      await page.locator("nav em").innerText(),
+      await page
+        .locator("nav em, .portfolio a[aria-current] small")
+        .first()
+        .innerText(),
     )
   ) {
     await page.waitForFunction(

@@ -1,0 +1,64 @@
+import { chromium } from "playwright"
+import assert from "node:assert/strict"
+const url = "http://127.0.0.1:4817"
+const browser = await chromium.launch({ channel: "chrome" })
+try {
+  const page = await browser.newPage()
+  const errors = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  await page.goto(url)
+  await page.waitForSelector(".portfolio a")
+  const cards = page.locator(".portfolio a")
+  const count = await cards.count()
+  assert(count >= 2)
+  for (let i = 0; i < count; i++) {
+    const card = cards.nth(i)
+    const href = await card.getAttribute("href")
+    await card.click()
+    await page
+      .locator('.portfolio a[aria-current][href="' + href + '"]')
+      .waitFor()
+    const messages = await (
+      await page.request.get(url + "/messages?" + href.slice(1))
+    ).json()
+    const payload = JSON.parse(messages[2].updateDataModel.value.payload)
+    assert.equal(
+      await page.locator("h1").innerText(),
+      payload.title ?? "Feed unavailable",
+    )
+    assert.equal(JSON.parse(messages[5].updateDataModel.value.payload), null)
+    assert.equal(await page.locator("#checkpoint").count(), 0)
+    if (payload.task) {
+      for (const r of payload.rows)
+        assert(
+          (await page.locator(".taskgraph").innerText()).includes(r.name) ||
+            payload.rows.some((x) => x.name === "visual-review"),
+        )
+    }
+    console.log(payload.title, payload.task?.state)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
+  await page.goBack()
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".portfolio a[aria-current]").hash ===
+      location.hash,
+  )
+  assert.equal(
+    (await page.request.get(url + "/messages?task=../bogus")).status(),
+    404,
+  )
+  assert.equal(
+    (
+      await page.request.post(url + "/decision", {
+        data: {},
+        headers: { Origin: url },
+      })
+    ).status(),
+    403,
+  )
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

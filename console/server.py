@@ -71,7 +71,8 @@ def snapshot(root, events=None):
             )
         else:
             stage = attempts[-1]["stages"]
-            if stage and stage[-1]["name"] == e["step"]:
+            stage = [s for s in stage if s["name"] == e["step"]]
+            if stage:
                 stage[-1].update(status=e["status"], reason=e.get("reason"))
                 if e["status"] == "verifying":
                     stage[-1]["boundary"] = e["time"]
@@ -268,7 +269,7 @@ def measure(attempts):
                 stage["work"] = max(0, stage["boundary"] - stage["start"])
                 stage["verify"] = max(0, stage["end"] - stage["boundary"])
             else:
-                if status in ("failed", "timeout"):
+                if status in ("failed", "timeout", "passed"):
                     stage["work"] = elapsed
                 continue
             checks += 1
@@ -308,6 +309,12 @@ def attach_checks(paths, attempts):
                 if a["start"] > row["start"]:
                     continue
                 for s in reversed(a["stages"]):
+                    if (
+                        row.get("step")
+                        and row["step"] in {v["name"] for v in a["stages"]}
+                        and row["step"] != s["name"]
+                    ):
+                        continue
                     if s["start"] <= row["start"] <= s.get("end", float("inf")):
                         if row["status"] == "running" and ("end" in s or "end" in a):
                             row["status"] = "interrupted"
@@ -406,7 +413,7 @@ def reconcile(attempts):
             )
 
 
-def task_summary(root):
+def task_summary(root, *, sequential=False):
     """Fold the original and all its child attempts into one task."""
     current, history = family(root)
     parents = []
@@ -472,7 +479,12 @@ def task_summary(root):
             if all(c.get("diagnosis") for c in summary["cycles"] if not c["review"])
             else "Analysis due"
         )
-    if decision and decision["action"] == "revise" and latest and latest[-1]["status"] == "paused":
+    if (
+        decision
+        and decision["action"] == "revise"
+        and latest
+        and latest[-1]["status"] == "paused"
+    ):
         state = "Revision paused"
     stages = [s for a in attempts for s in a["stages"]]
     delivery = progress(decision, lines(current / "delivery.jsonl"))
@@ -492,6 +504,8 @@ def task_summary(root):
         else now
     )
     summary["delivery"] = delivery
+    if state == "Verified" and not review and attempts[-1].get("end"):
+        finish = attempts[-1]["end"]
     if review:
         review["delivery"] = delivery
     summary["task"] = dict(
@@ -526,9 +540,44 @@ def task_summary(root):
         from .graph import review_graph
     else:
         from graph import review_graph
-    plan = next(e for e in reversed(events) if e["status"] == "started")["forecast"][
-        "steps"
-    ]
+    latest_plan = next(e for e in reversed(events) if e["status"] == "started")
+    plan = latest_plan["forecast"]["steps"]
+    summary["lastEvent"] = max(
+        [events[-1]["time"]] + [e["time"] for e in latest + summary["decisions"]]
+    )
+    if sequential:
+        plan = [
+            dict(p, needs=p.get("needs", [plan[i - 1]["step"]] if i else []))
+            for i, p in enumerate(plan)
+        ]
+    if (
+        summary["remaining"] is not None
+        and (
+            latest_plan.get("parallel")
+            or any(
+                left.get("end", now) > right["start"] and left["name"] != right["name"]
+                for left, right in zip(
+                    attempts[-1]["stages"], attempts[-1]["stages"][1:]
+                )
+            )
+        )
+        and all("needs" in p for p in plan)
+    ):
+        from graphlib import TopologicalSorter
+
+        costs = {
+            r["name"]: 0
+            if r["status"] in PASS
+            else max(0, r["estimate"] - r["elapsed"])
+            for r in summary["rows"]
+        }
+        deps = {p["step"]: p["needs"] for p in plan}
+        finish_times = {}
+        for step in TopologicalSorter(deps).static_order():
+            finish_times[step] = costs[step] + max(
+                (finish_times[d] for d in deps[step]), default=0
+            )
+        summary["remaining"] = round(max(finish_times.values(), default=0))
     if plan and summary["attempts"]:
         summary["graph"] = review_graph(summary, graph_review, plan)
     return summary, review
@@ -536,6 +585,10 @@ def task_summary(root):
 
 def messages(root):
     summary, review = task_summary(root)
+    return surfaces(summary, review)
+
+
+def surfaces(summary, review=None):
     result = []
     for surface, component, data in [
         ("run", "Run", summary),
@@ -584,6 +637,19 @@ class Handler(BaseHTTPRequestHandler):
         root = self.server.root
         if self.path == "/favicon.ico":
             return self.send(b"", status=204)
+        if getattr(self.server, "monitor", None) and self.path.startswith("/messages"):
+            if __package__:
+                from .monitor import portfolio
+            else:
+                from monitor import portfolio
+            match = re.fullmatch(r"/messages(?:[?]task=([a-z0-9_-]+))?", self.path)
+            if not match:
+                return self.send_error(404)
+            try:
+                board = portfolio(self.server.monitor, match[1], task_summary)
+            except KeyError:
+                return self.send_error(404)
+            return self.send(surfaces(dict(board.pop("detail") or {}, board=board)))
         if self.path == "/messages":
             return self.send(messages(root))
         for url, file, mime in [
@@ -594,6 +660,8 @@ class Handler(BaseHTTPRequestHandler):
         ]:
             if self.path == url:
                 return self.send((HERE / file).read_bytes(), mime)
+        if getattr(self.server, "monitor", None):
+            return self.send_error(404)
         if self.path.startswith(("/video/", "/cover/")):
             root, _ = family(root)
             _, review = snapshot(root)
@@ -616,7 +684,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (
-            self.path != "/decision"
+            getattr(self.server, "monitor", None)
+            or self.path != "/decision"
             or self.headers.get("Host") != self.server.host
             or self.headers.get("Origin") != "http://" + self.server.host
             or self.headers.get("Content-Type") != "application/json"
@@ -639,6 +708,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
+    parser.add_argument("--monitor", type=Path, help="Read-only task registry")
     parser.add_argument("--port", type=int, default=4817)
     parser.add_argument("--decision", help="Explicit owner decision as JSON")
     parser.add_argument(
@@ -647,11 +717,14 @@ if __name__ == "__main__":
         help="Process revision requests locally with the configured agent and Modal",
     )
     args = parser.parse_args()
+    if args.monitor and (args.revisions or args.decision):
+        parser.error("Monitor mode cannot run workers or accept decisions")
     if args.decision:
         print(json.dumps(decide(family(args.root)[0], json.loads(args.decision))))
     else:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
         server.root = args.root
+        server.monitor = args.monitor
         server.host = f"127.0.0.1:{args.port}"
         if args.revisions:
             from threading import Thread
