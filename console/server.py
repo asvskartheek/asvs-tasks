@@ -622,10 +622,12 @@ def surfaces(summary, review=None):
 
 
 if __package__:
-    from .monitor import registry
+    from .monitor import registry, collect
+    from .pulse import Tracker
     from .feedback import submit, media, preview_path
 else:
-    from monitor import registry
+    from monitor import registry, collect
+    from pulse import Tracker
     from feedback import submit, media, preview_path
 
 
@@ -637,17 +639,26 @@ class ConsoleServer(ThreadingHTTPServer):
         self.refresh = Lock()
         super().__init__(*args, **kwargs)
 
-    def snapshot_bytes(self, selected, loader):
+    def snapshot_bytes(self, selected, loader, generation=None):
         # Coalesce concurrent polls only. Submissions and previews always read live data.
         with self.refresh:
             entry = self.cache.get(selected)
-            if not entry or time.monotonic() - entry[0] > 0.3:
+            if not entry or (
+                generation != entry[3]
+                if generation is not None
+                else time.monotonic() - entry[0] > 0.3
+            ):
                 raw = json.dumps(loader(), separators=(",", ":")).encode()
-                entry = (time.monotonic(), raw, gzip.compress(raw, compresslevel=1))
+                entry = (
+                    time.monotonic(),
+                    raw,
+                    gzip.compress(raw, compresslevel=1),
+                    generation,
+                )
                 if len(self.cache) >= 24:
                     self.cache.clear()
                 self.cache[selected] = entry
-            return entry[1:]
+            return entry[1:3]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -684,6 +695,11 @@ class Handler(BaseHTTPRequestHandler):
         root = self.server.root
         if self.path in ("/live", "/review") and getattr(self.server, "monitor", None):
             return self.send((HERE / "index.html").read_bytes(), "text/html")
+        tracker = getattr(self.server, "tracker", None)
+        if tracker and self.path == "/pulse":
+            return self.send(
+                tracker.latest[2] if tracker.latest else {"healthy": False}
+            )
         if self.path == "/favicon.ico":
             return self.send(b"", status=204)
         if getattr(self.server, "monitor", None) and self.path.startswith("/messages"):
@@ -696,12 +712,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(404)
 
             def load_board():
-                board = portfolio(self.server.monitor, match[1], task_summary)
+                board = (
+                    tracker.board(match[1])
+                    if tracker
+                    else portfolio(self.server.monitor, match[1], task_summary)
+                )
                 return surfaces(dict(board.pop("detail") or {}, board=board))
 
             try:
                 if isinstance(self.server, ConsoleServer):
-                    raw, compressed = self.server.snapshot_bytes(match[1], load_board)
+                    raw, compressed = self.server.snapshot_bytes(
+                        match[1],
+                        load_board,
+                        tracker.latest[2]["scans"]
+                        if tracker and tracker.latest
+                        else None,
+                    )
                     if "gzip" in self.headers.get("Accept-Encoding", "").lower():
                         return self.send(compressed, compressed=True)
                     return self.send(raw)
@@ -796,6 +822,8 @@ class Handler(BaseHTTPRequestHandler):
                 status = submit(
                     self.server.monitor, spec, body, data["attempts"][-1]["start"]
                 )
+                if getattr(self.server, "tracker", None):
+                    self.server.tracker.scan()
                 if isinstance(self.server, ConsoleServer):
                     with self.server.refresh:
                         self.server.cache.clear()
@@ -853,4 +881,14 @@ if __name__ == "__main__":
             from revise import watch
 
             Thread(target=watch, args=(args.root.resolve(),), daemon=True).start()
-        server.serve_forever()
+        if args.monitor:
+            server.tracker = Tracker(
+                lambda: collect(args.monitor, task_summary),
+                args.monitor.with_suffix(".events.jsonl"),
+            )
+            server.tracker.start()
+        try:
+            server.serve_forever()
+        finally:
+            if args.monitor:
+                server.tracker.close()

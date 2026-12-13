@@ -20,13 +20,10 @@ else:
     from feedback import feedback
 
 
-def portfolio(file, selected, summarize):
+def collect(file, summarize):
     tasks = registry(file)
-    selected = selected or next(iter(tasks))
-    if selected not in tasks:
-        raise KeyError(selected)
     cards = []
-    detail = None
+    details = dict.fromkeys(tasks)
     for key, spec in tasks.items():
         card = dict(id=key, label=spec.get("label", key))
         cards.append(card)
@@ -56,8 +53,18 @@ def portfolio(file, selected, summarize):
                     data["now"] if session.get("active") else session["end"]
                 ) - task["started"]
             feedback(file, spec, data)
+            if session.get("updates"):
+                data["lastEvent"] = max(
+                    data["lastEvent"], session["updates"][-1]["time"]
+                )
+            if data.get("inbox", {}).get("notes"):
+                data["lastEvent"] = max(
+                    data["lastEvent"], data["inbox"]["notes"][0]["time"]
+                )
             card.update(
-                session=session if task.get("recordedState") else None,
+                session={k: session.get(k) for k in ("start", "end", "active")}
+                if task.get("recordedState")
+                else None,
                 openFindings=task.get("openFindings", 0),
                 state=task["state"],
                 stage=active,
@@ -73,10 +80,15 @@ def portfolio(file, selected, summarize):
                 total=len(data["rows"]),
                 phases=[r["status"] for r in data["rows"]],
             )
-            if selected == key:
-                data["taskType"] = spec.get("task")
-                data["instanceKey"] = key
-                detail = data
+            data["taskType"] = spec.get("task")
+            data["instanceKey"] = key
+            details[key] = data
         except (OSError, ValueError, IndexError, KeyError, TypeError, StopIteration):
             card["state"] = "Feed unavailable"
-    return dict(detail=detail, selected=selected, cards=cards)
+    return cards, details
+
+
+def portfolio(file, selected, summarize):
+    cards, details = collect(file, summarize)
+    selected = selected or cards[0]["id"]
+    return dict(detail=details[selected], selected=selected, cards=cards)

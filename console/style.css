@@ -1302,3 +1302,31 @@ main:has(#checkpoint) :is(.analysis, .explorer) {
   color: #243d72;
   margin-top: 9px;
 }
+.pulse {
+  border: none;
+  text-align: right;
+  font-size: 13px;
+  max-width: 100%;
+}
+.pulse summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #475671;
+  font-weight: 550;
+}
+.pulse summary::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: #d37827;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #fff3da;
+}
+.pulse summary[data-ok="true"]::before {
+  background: #158a71;
+  box-shadow: 0 0 0 3px #e3f4ee;
+}
+.pulse div {
+  padding: 6px 0;
+}

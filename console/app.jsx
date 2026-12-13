@@ -1619,7 +1619,30 @@ function Board({ data }) {
       <section className="portfolio" aria-label="Tracked tasks">
         <header>
           <b>Task Console</b>
-          <span>{board.cards.length} tasks</span>
+          {board.pulse ? (
+            <details className="pulse">
+              <summary
+                data-ok={board.pulse.healthy && wall - board.pulse.checked < 3}
+              >
+                {wall - board.pulse.checked >= 3
+                  ? "Delayed"
+                  : board.pulse.healthy
+                    ? "Live"
+                    : "Check feeds"}{" "}
+                · {board.pulse.feeds} tasks · {stamp(board.pulse.checked)} IST
+              </summary>
+              <div>
+                Checks every second · {board.pulse.scans} scans ·{" "}
+                {board.pulse.missed} missed · {board.pulse.errors} errors · Last
+                scan {board.pulse.scanMs} ms
+                {board.pulse.unavailable.length > 0 && (
+                  <b> · Unavailable {board.pulse.unavailable.join(", ")}</b>
+                )}
+              </div>
+            </details>
+          ) : (
+            <span>{board.cards.length} tasks</span>
+          )}
         </header>
         <div>
           {board.cards.map((c) => {
@@ -2642,8 +2665,9 @@ async function sync() {
   }
 }
 async function poll() {
+  const started = performance.now()
   await sync()
-  setTimeout(poll, 2000)
+  setTimeout(poll, Math.max(0, 1000 - (performance.now() - started)))
 }
 poll()
 

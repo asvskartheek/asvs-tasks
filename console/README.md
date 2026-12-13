@@ -15,7 +15,7 @@ revisions. The original runner forecast stays in live.jsonl. The running bar mea
 against that estimate. Only a verified result can reach 100 percent. Reused evidence comes from state.json.
 The server emits two A2UI 1.0 surfaces. Run and Review use a local React catalog with dynamic
 JSON string bindings. The browser applies only updateDataModel after initial mount.
-Polling every two seconds preserves playback and edits. Decision submission uses local HTTP.
+Polling every second preserves playback and edits. Decision submission uses local HTTP.
 
 ## Review
 
@@ -238,7 +238,7 @@ the publishing path separately verifies the signed decision against the current 
 Start the monitor with `python3 server.py ../runs/primary --monitor ../runs/sessions.json`.
 The registry is a local allowlist. The first entry opens by default. A link such as
 `http://127.0.0.1:4817/#task=design` selects a task. The server reads the registry
-on every poll. It does not accept publication decisions or run revision workers. Optional feedback routing and local previews are scoped to individual tasks.
+on every scan. It does not accept publication decisions or run revision workers. Optional feedback routing and local previews are scoped to individual tasks.
 
 ```json
 {
@@ -345,5 +345,15 @@ an element reference, viewport and relative coordinates. Escape cancels.
 For the local three-feed setup, run `node review-smoke.mjs` from console with
 both media and console widgets configured. The browser intercepts feedback
 requests. Run `python3 stress.py --clients 12 --requests 48` to verify concurrent
-task selection and measure response times. Dashboard polls for each task can
-share a cached response for 300 ms. Submission checks and video reads use live data.
+task selection and measure response times. Dashboard polls share one snapshot per task per scan. Submission checks and video reads use live data.
+
+### Continuous tracking
+
+In monitor mode the server scans every registered task once per second on
+a monotonic clock, even with no browser attached. Open the live indicator
+for scan counts, missed intervals and errors. GET /pulse returns the latest
+health snapshot and up to 60 measured intervals in milliseconds. A delayed
+or failed scan keeps the last snapshot and flags it as stale. The monitor
+records status changes beside the registry in a rotating .events.jsonl file.
+It does not schedule model calls, trigger generation or change a task.
+Tracking requires the computer to be awake and the server running.
