@@ -117,6 +117,7 @@ def timeline(root):
                 review=journal[-1],
                 log=log,
                 lessons=lines(job / "lessons.jsonl"),
+                previews=lines(job / "previews.jsonl"),
                 controls=read(job / "controls.json")
                 if (job / "controls.json").exists()
                 else [],

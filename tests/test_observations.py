@@ -261,7 +261,7 @@ class Observations(unittest.TestCase):
         with patch.dict(os.environ, ASVS_LESSONS=str(self.root / "lessons.jsonl")):
             visual_review.remember_findings(
                 [(0, "first"), (67, "bad")],
-                {"composition": {"fix": "Enlarge the active weight."}},
+                {"composition": {"fix": "Enlarge the caption and active weight."}},
                 dict(
                     finding="Composition",
                     scores=[dict(name="Composition", at=67.0, status="failed")],
@@ -279,3 +279,22 @@ class Observations(unittest.TestCase):
                     visual_review.review_cut(dict(length=120))
                 d1.assert_not_called()
                 agent.assert_not_called()
+
+    def test_coverage_uses_recorded_lengths_and_excludes_closeups(self):
+        import io, wave, zipfile
+        from render import check_coverage
+        from weights import STORY
+
+        speech = self.root / "speech.zip"
+        with zipfile.ZipFile(speech, "w") as out:
+            for i in range(20):
+                buf = io.BytesIO()
+                with wave.open(buf, "wb") as w:
+                    w.setparams((1, 2, 100, 0, "NONE", ""))
+                    w.writeframes(bytes(1000))
+                out.writestr(f"{i:03d}.wav", buf.getvalue())
+        with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code"):
+            check_coverage(STORY, dict(macro=[]), speech)
+        self.assertLess(
+            check_coverage(STORY, dict(macro=[1, 9, 11, 14, 15]), speech), 48
+        )

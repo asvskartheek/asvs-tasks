@@ -32,6 +32,14 @@ def window(attempts):
                 reason,
                 re.I,
             )
+            # Structured verdicts survive truncated diagnostics and reporting failures.
+            verdicts = [
+                (score["name"], score["at"])
+                for r in stage.get("observations", [])
+                for score in r.get("scores", [])
+                if score.get("status") == "failed" and score.get("at") is not None
+            ]
+            failures = verdicts or failures
             if failures:
                 for name, t in failures:
                     causes.add(name.lower())
@@ -66,6 +74,9 @@ def window(attempts):
         first=attempts[0]["iteration"],
         last=attempts[-1]["iteration"],
         seconds=sum(a["end"] - a["start"] for a in attempts),
+        between=sum(
+            max(0, b["start"] - a["end"]) for a, b in zip(attempts, attempts[1:])
+        ),
         verified=sum(a["status"] == "Verified" for a in attempts),
         causes=counts.most_common(),
         shots=shots.most_common(4),

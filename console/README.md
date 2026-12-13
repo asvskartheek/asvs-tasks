@@ -189,3 +189,14 @@ failure reasons. Editing the underlying evidence makes that entry stale.
 The watcher picks up queued revision requests after analysis. The review
 does not authorize publication. Direct standalone task invocations outside
 the console do not use the console's revision scheduler.
+
+The directed example checks the timing of the wide balance view against a
+provisional 40% limit. It uses recorded speech lengths, the renderer's gap
+allocation and planned shot transitions. This is a composition constraint
+for this particular film. It has no audience-retention interpretation.
+The visual reviewer still judges independent decoded frames. A failed hook
+or composition stores a fingerprint at the cited time for future attempts.
+
+An operator can include storyboard studies in a revision's previews.jsonl.
+Each row contains start, ready, evidence and checks from a separate preview
+journal. Preview time and results stay out of runner iteration counts.

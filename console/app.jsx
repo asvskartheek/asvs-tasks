@@ -985,8 +985,9 @@ function ReviewHistory({ attempts }) {
     </section>
   )
 }
-function Analysis({ cycles, attempts }) {
-  if (!cycles.length) return null
+function Analysis({ cycles, revisions }) {
+  const previews = revisions.flatMap((r) => r.previews || [])
+  if (!cycles.length && !previews.length) return null
   const pending = cycles.find((c) => !c.review)
   const topic = (key) =>
     key
@@ -999,8 +1000,33 @@ function Analysis({ cycles, attempts }) {
         Iteration reviews ·{" "}
         {pending
           ? "Analysis due at #" + pending.last
-          : "Next at #" + (cycles.at(-1).last + 10)}
+          : "Next at #" + ((cycles.at(-1)?.last || 0) + 10)}
       </summary>
+      {!!previews.length && (
+        <details>
+          <summary>Storyboard previews · {previews.length}</summary>
+          {previews.map((p, i) => (
+            <details key={p.start}>
+              <summary>
+                {stamp(p.start)} · {p.ready ? "Ready" : "Revise"} ·{" "}
+                {shortTime(p.checks.reduce((sum, r) => sum + r.seconds, 0))}
+              </summary>
+              <p>{p.evidence}</p>
+              {p.checks.map((c) => (
+                <details key={c.id}>
+                  <summary>
+                    <b data-method={c.method}>{c.method}</b> · {c.name} ·{" "}
+                    {shortTime(c.seconds)}
+                  </summary>
+                  <Reading
+                    row={{ ...c, n: i + 1, stepLabel: "Storyboard preview" }}
+                  />
+                </details>
+              ))}
+            </details>
+          ))}
+        </details>
+      )}
       {[...cycles].reverse().map((c) => (
         <details key={c.id} open={!c.review}>
           <summary>
@@ -1030,6 +1056,7 @@ function Analysis({ cycles, attempts }) {
               .map(([k, v]) => topic(k) + " " + shortTime(v))
               .join(" · ")}
           </p>
+          <p>Between runs · {clock(c.between)}</p>
           {c.usd != null && (
             <p>
               Reported agent cost · ${c.usd.toFixed(3)} across {c.priced} calls
@@ -1060,6 +1087,7 @@ function Regression({ revisions, attempts }) {
     pair: "Stones changed between shots",
     sale: "Inconsistent bead count",
     layout: "Captions moved or crowded the scale",
+    coverage: "Repeated wide shots",
   }
   const observations = attempts.flatMap((a) =>
     a.stages.flatMap((s) =>
@@ -1266,6 +1294,7 @@ function Run({
   const calls = [
     ...attempts.flatMap((a) => a.stages.flatMap((s) => s.observations || [])),
     ...revisions.flatMap((r) => r.usage || []),
+    ...revisions.flatMap((r) => (r.previews || []).flatMap((p) => p.checks)),
   ].filter((e) => e.method === "Agent" && e.usd != null)
   const failed = last.stages.findLast((s) =>
     ["timeout", "failed", "check_failed"].includes(s.status),
@@ -1329,7 +1358,7 @@ function Run({
         live={live}
         revisions={revisions}
       />
-      <Analysis cycles={cycles} attempts={attempts} />
+      <Analysis cycles={cycles} revisions={revisions} />
       <Regression revisions={revisions} attempts={attempts} />
       <Explorer
         attempts={attempts}

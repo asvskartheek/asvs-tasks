@@ -62,15 +62,15 @@ try {
     if (await rows.count()) {
       if (
         (await button.innerText()).includes("D1") &&
-        (await page.locator(".batch").count())
+        (await page.locator(".workbench .batch").count())
       ) {
-        const slider = page.locator(".batch input").first()
-        await page.locator(".batch summary").first().click()
+        const slider = page.locator(".workbench .batch input").first()
+        await page.locator(".workbench .batch summary").first().click()
         await slider.press("ArrowRight")
         assert(
-          (await page.locator(".batch details").first().innerText()).includes(
-            "Would",
-          ),
+          (
+            await page.locator(".workbench .batch details").first().innerText()
+          ).includes("Would"),
         )
       }
       await rows.last().click()
@@ -144,8 +144,17 @@ try {
     assert.match(await page.locator(".failedRun").innerText(), /Agent failed/)
   }
   if (run.revisions.at(-1)?.baseline) {
-    await page.locator(".learning > summary").click()
-    assert.match(await page.locator(".learning").innerText(), /Rejected vs/)
+    await page
+      .locator(".learning > summary")
+      .filter({ hasText: "Feedback checks" })
+      .click()
+    assert.match(
+      await page
+        .locator(".learning")
+        .filter({ hasText: "Feedback checks" })
+        .innerText(),
+      /Rejected vs/,
+    )
   }
   const attempt = run.attempts.at(-1)
   const step = attempt.stages.at(-1)

@@ -191,7 +191,6 @@ def remember_findings(frames, criteria, row):
         if (
             score["name"] == "Composition"
             and "caption" in fix.lower()
-            and "shot" in json.loads(Path("story.json").read_text())["scenes"][0]
         ):
             rule = "tray" if "label" in fix.lower() else "caption"
             remember("Agent", "layout", rule, reasons[-1])
