@@ -74,7 +74,8 @@ The checker requires records for flagged names. It cannot authenticate a source 
 4. Modal renders and mixes the MP4. A single-threaded local decode checks stream formats,
    dimensions, 24 fps, frame count, diagram motion, audio duration, loudness and upstream hashes.
 
-5. A fresh vision agent reviews 13 decoded frames including the opening, intermediate shots and payoff.
+5. A fresh vision agent reviews at least 13 decoded frames including the opening, intermediate shots and payoff.
+   For videos over a minute, the reviewer also sees intermediate samples every four seconds.
    Each of the opening hook, topic specificity, composition and visual progression must score at least
    3/4. A generic but competent execution scores 2. Each rating needs timestamped evidence.
    The verifier binds the report to the exact video digest. A passing run includes `outputs.visual-review`.
@@ -82,3 +83,38 @@ The checker requires records for flagged names. It cannot authenticate a source 
 
 A blocked result names the failing step. Inspect its events, correct the cause and rerun.
 Verified intermediate files can be reused. A changed verifier rechecks its cached file.
+
+## Directed reel example
+
+The weights.json example uses a fixed storyboard in weights.py and a procedural
+balance renderer. It still requires the independent story, audio, video and visual
+checks. The spoken name Indus needs an approved entry in the private profile.
+Check [Cambridge pronunciation](https://dictionary.cambridge.org/pronunciation/english/indus)
+and listen to the actual output. The local revision worker can provision this
+entry in a temporary copy without changing the original profile.
+
+## Analyze retries
+
+The CLI pauses before a new run after ten completed iterations or three
+consecutive matching failed visual scores within a window. Use the same
+request and run directory to inspect evidence without starting any workers.
+
+```sh
+sh task analysis request.yaml
+sh task analysis request.yaml --record WINDOW_ID "observed cause" "specific change" "verification plan"
+```
+
+Use the pending window ID from the first command. Recording a diagnosis
+alone cannot publish or override a failed check.
+
+### Scope of checks
+
+The shared pipeline checks the script, pronunciation records, audio, encoded media
+and visual quality. Feedback and rejected artifacts stay in the run's journal.
+A D1 observation without a threshold is a measurement only.
+
+The bundled weights example has its own artwork and checks. The trusted selector
+in contracts.py matches the topic, format, length and authored shot sequence.
+Only that example uses weights_checks.py for continuity, puzzle timing, layout,
+shot coverage and its extra review brief. The same independent visual minimums
+apply to every film. The automatic revision editor currently supports this example.

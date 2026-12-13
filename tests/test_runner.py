@@ -57,6 +57,41 @@ else:
         self.assertEqual([e["status"] for e in result["events"]], ["failed","passed"])
         self.assertFalse(list(self.path.rglob("previous.json")))
 
+    def test_code_loop_rechecks_before_any_model(self):
+        # The real worker loop receives the failed candidate and corrects it.
+        # Spies are local and never invoke a provider.
+        spec=self.path/"task.yaml"
+        spec.write_text(spec.read_text().replace("attempts: 1","attempts: 2").replace("    worker:", "    revise_json: true\n    worker:"))
+        import shutil
+        shutil.copyfile(base/"create-video/observations.py",self.path/"observations.py")
+        (self.path/"count.py").write_text("""
+import os, json
+from pathlib import Path
+retry=Path("previous.json").exists()
+if retry:
+    assert "LOOPBACK[Code]" in os.environ["TASK_FEEDBACK"]
+Path("counts.json").write_text(json.dumps({"corrected":retry}))
+""")
+        (self.path/"check_counts.py").write_text("""
+import json, sys
+from pathlib import Path
+root=Path(__file__).resolve().parent
+sys.path.insert(0,str(root))
+from observations import cascade
+def log(name):
+    with (root/"sequence").open("a") as stream: stream.write(name+"\\n")
+def code():
+    log("Code")
+    if not json.loads(Path("counts.json").read_text())["corrected"]:
+        raise ValueError("broken draft")
+    return True
+cascade(code, lambda _:log("D1"),lambda _:log("Agent"))
+""")
+        result=self.run_task()
+        self.assertEqual((self.path/"sequence").read_text().splitlines(),["Code","Code","D1","Agent"])
+        self.assertEqual(result["events"][0]["skipped"],["D1","Agent","Human"])
+        self.assertEqual([e["status"] for e in result["events"]],["failed","passed"])
+
     def test_estimate(self):
         def estimate():
             data = subprocess.check_output([sys.executable, "-I", "runtime.py", "estimate", "example.json"], cwd=self.path)

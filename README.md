@@ -21,6 +21,8 @@ Each top-level task directory contains a YAML contract, example request, Python 
 | [motion-study](motion-study/) | Seconds and palette | Silent 360×640 H.264 motion study |
 | [summarize](summarize/) | Text | Word and line counts |
 
+[Open the Task Console setup guide](console/) to track running steps and review a verified cut locally.
+
 ## Run create-video from the repository
 
 Configure the [private voice and agent profile](create-video/#one-time-private-setup) on the receiving host.

@@ -58,6 +58,8 @@ def load():
                        Path.home()/".config"/"asvs-tasks"/(spec["profile"]+".json")).resolve()
         if PROFILE.is_file():
             EXTRA.append(digest(PROFILE))
+            if os.getenv("ASVS_D1_MODEL") or os.getenv("ASVS_D1_PYTHON"):
+                EXTRA.append(canonical([os.getenv(k) for k in ("ASVS_D1_MODEL","ASVS_D1_PYTHON","ASVS_D1_THRESHOLDS")]))
     for helper in spec.get("helpers", []):
         require(re.fullmatch(r"[a-zA-Z0-9_-]+[.]py",helper), "invalid helper")
         EXTRA.append(digest(BASE / helper))
@@ -125,6 +127,13 @@ def invoke(script, cwd, deadline, feedback=""):
         env = {"PATH": os.defpath, "HOME": str(cwd), "PYTHONUTF8": "1"}
         if PROFILE:
             env["ASVS_VIDEO_PROFILE"] = str(PROFILE)
+        if PROFILE and PROFILE.is_file():
+            env["ASVS_CHECK_LOG"] = str((cwd.parent / "checks.jsonl").resolve())
+            env["ASVS_CHECK_STEP"] = script
+            env["ASVS_LESSONS"]=os.environ.get("ASVS_LESSONS",str((cwd.parent/"lessons.jsonl").resolve()))
+            for key in ("ASVS_D1_PYTHON", "ASVS_D1_MODEL", "ASVS_D1_THRESHOLDS"):
+                if os.getenv(key):
+                    env[key] = os.environ[key]
         if feedback:
             env["TASK_FEEDBACK"] = feedback
         proc = subprocess.Popen([sys.executable, "-I", str(BASE / script)], cwd=cwd,
@@ -186,7 +195,7 @@ def forecast(spec, obj, root, limit):
                 except ValueError:
                     continue
         fallback = 0.01 if mode == "reuse" else step.get("estimate_s", step["timeout"])
-        steps.append(dict(step=key, mode=mode, seconds=round(median(observed) if observed else fallback, 4),
+        steps.append(dict(step=key, needs=step["needs"], mode=mode, seconds=round(median(observed) if observed else fallback, 4),
                           samples=len(observed), basis="median" if observed else "initial", cohort=cohort))
     seconds = round(sum(x["seconds"] for x in steps), 4)
     start = time.time()
@@ -202,7 +211,14 @@ def execute(spec, obj, root, limit, plan):
     outputs, events = {}, []
     common = [spec["version"], digest(RUNNER), digest(BASE / "requirements.txt"), obj, EXTRA]
 
+    def trace(**event):
+        with (root / "live.jsonl").open("a") as stream:
+            stream.write(json.dumps(dict(event, time=time.time())) + "\n")
+
+    trace(status="started", forecast=plan, request=obj)
+
     def emit(**event):
+        trace(**event)
         events.append(event)
         with (root / "events.jsonl").open("a") as f:
             f.write(json.dumps(dict(event, time=time.time())) + "\n")
@@ -221,6 +237,7 @@ def execute(spec, obj, root, limit, plan):
     for index, step in enumerate(spec["steps"]):
         step_start = time.monotonic()
         key = step["id"]
+        trace(step=key, status="running", attempt=1)
         deps = [outputs[n] for n in step["needs"]]
         out = root / step["output"]
         identity = signature(step, common, deps)
@@ -260,6 +277,8 @@ def execute(spec, obj, root, limit, plan):
         for attempt in range(1, step.get("attempts", spec["budget"]["attempts"])+1):
             before, usage = time.monotonic(), cpu()
             row = dict(step=key, attempt=attempt)
+            if attempt > 1:
+                trace(**row, status="running")
             try:
                 with tempfile.TemporaryDirectory(dir=root) as folder:
                     work = Path(folder)
@@ -279,6 +298,7 @@ def execute(spec, obj, root, limit, plan):
                     fingerprint = digest(candidate)
                     if step.get("revise_json") and candidate.stat().st_size <= 65536:
                         draft = candidate.read_bytes()
+                    trace(**row, status="verifying")
                     evidence = invoke(step["verify"], work, step_deadline)
                     if digest(candidate) != fingerprint or time.monotonic() >= step_deadline:
                         raise RuntimeError("output changed or expired during verification")
@@ -290,6 +310,10 @@ def execute(spec, obj, root, limit, plan):
             except (TimeoutError, RuntimeError) as e:
                 feedback = str(e)[-800:]
                 row.update(status="timeout" if isinstance(e, TimeoutError) else "failed", reason=str(e))
+                failed_gate = re.search(r"exited [0-9]+: LOOPBACK\[(Code|D1|Agent)\]", feedback)
+                if failed_gate:
+                    gate = failed_gate[1]
+                    row.update(loopback=gate, skipped={"Code":["D1","Agent","Human"],"D1":["Agent","Human"],"Agent":["Human"]}[gate])
             emit(**row, seconds=round(time.monotonic()-before, 4), child_cpu_s=round(cpu()-usage, 4))
             if key in outputs:
                 break
@@ -303,9 +327,10 @@ def execute(spec, obj, root, limit, plan):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["onboard","estimate","run"])
+    parser.add_argument("action", choices=["onboard","estimate","run","analysis"])
     parser.add_argument("request", nargs="?")
     parser.add_argument("--seconds", type=int)
+    parser.add_argument("--record", nargs=4, metavar=("WINDOW_ID","DIAGNOSIS","CHANGE","TEST"))
     args = parser.parse_args()
     spec = load()
     if args.action == "onboard":
@@ -331,10 +356,22 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     with (root / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if spec["id"]=="create-video":
+            import runpy
+            module=RUNNER.with_name("cycles.py")
+            if not module.is_file():
+                module=RUNNER.parent.parent/"console"/"cycles.py"
+            gate=runpy.run_path(str(module))["admit"]
+            report=gate(root,args.action,args.record)
+            if report is not None:
+                return report
+        require(args.action=="run" and not args.record,"analysis only available for create-video")
         plan = forecast(spec, obj, root, limit)
         print(json.dumps(dict(forecast=plan)), file=sys.stderr, flush=True)
         forecast_start = time.monotonic()
         result = execute(spec, obj, root, limit, plan)
+        with (root / "live.jsonl").open("a") as stream:
+            stream.write(json.dumps(dict(status=result["status"], time=time.time())) + "\n")
         result.update(forecast=plan, finished_at=timestamp(time.time()),
                       forecast_error_s=round(time.monotonic()-forecast_start-plan["seconds"], 4))
         with (root / "timing.jsonl").open("a") as f:
@@ -349,4 +386,4 @@ if __name__ == "__main__":
         result = dict(status="invalid", reason=str(exc))
     result["wall_s"] = round(time.monotonic()-START, 4)
     print(json.dumps(result))
-    sys.exit({"estimated":0, "passed":0, "ready":0, "invalid":2, "blocked":3}[result["status"]])
+    sys.exit({"analysis":0, "estimated":0, "passed":0, "ready":0, "invalid":2, "blocked":3}[result["status"]])

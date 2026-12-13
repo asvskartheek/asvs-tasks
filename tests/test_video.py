@@ -61,6 +61,18 @@ class Video(unittest.TestCase):
                          text=True,capture_output=True)
         self.assertIn("Expected 3 scenes",p.stderr)
 
+    def test_unchanged_directed_draft_stops_before_agent(self):
+        import runpy
+        story = runpy.run_path(str(self.root/"weights.py"))["STORY"]
+        request = {k:story[k] for k in ("topic","format","length")}
+        (self.root/"input.json").write_text(json.dumps(request))
+        (self.root/"previous.json").write_text(json.dumps(story))
+        result = subprocess.run([sys.executable,"-I","script.py"],cwd=self.root,
+                                env=self.env,text=True,capture_output=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("needs an edit",result.stderr)
+        self.assertFalse((self.root/"story.json").exists())
+
     def test_wrong_spoken_line_blocked(self):
         import hashlib
         (self.root/"absent.json").write_text(json.dumps(dict(agent=[sys.executable], home=str(self.root),
@@ -87,6 +99,24 @@ class Video(unittest.TestCase):
         p=subprocess.run([sys.executable,"-I","voice_check.py"],cwd=self.root,env=self.env,
                          text=True,capture_output=True)
         self.assertIn("Wrong voice",p.stderr)
+
+
+    def test_portable_analysis_stops_before_eleventh_run(self):
+        for _ in range(10):
+            self.assertEqual(self.cli("run",3)["step"],"script")
+        live=next((self.root/"runs").glob("*/live.jsonl"))
+        before=live.read_bytes()
+        blocked=self.cli("run",3)
+        self.assertEqual(blocked["step"],"analysis")
+        self.assertEqual(live.read_bytes(),before)
+        report=self.cli("analysis",0)["windows"][0]
+        self.assertEqual(report["last"],10)
+        cmd=[sys.executable,"-I","runtime.py","analysis","request.yaml","--record"]
+        for key,code in [("stale",2),(report["id"],0)]:
+            result=subprocess.run(cmd+[key,"Missing profile","Configure locally","Test preflight"],
+                cwd=self.root,env=self.env,capture_output=True,text=True)
+            self.assertEqual(result.returncode,code,result.stdout+result.stderr)
+        self.assertEqual(self.cli("run",3)["step"],"script")
 
 if __name__=="__main__":
     unittest.main()

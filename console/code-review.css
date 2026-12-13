@@ -1,0 +1,126 @@
+.codeReview {
+  min-width: 0;
+  flex: 2 1 360px;
+  color: #223554;
+  border: 1px solid #d8e0ed;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.codeReview .sourceHead,
+.codeReview .sourceHead button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.codeReview .sourceHead {
+  padding: 8px 12px;
+  background: #f4f7fc;
+  border-bottom: 1px solid #dbe4f1;
+}
+.codeReview select {
+  min-width: 0;
+  font: 600 13px system-ui;
+  flex: 1;
+  color: #223554;
+  background: none;
+  cursor: pointer;
+}
+.codeReview small {
+  font: 12px system-ui;
+  white-space: nowrap;
+}
+.codeReview .sourceLines {
+  max-height: 360px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  background: #fff;
+}
+.codeReview button {
+  display: block;
+  cursor: pointer;
+  background: transparent;
+  color: #26354c;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+}
+.codeReview .sourceHead button {
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: #234eb2;
+}
+.codeReview .sourceLines button {
+  display: flex;
+  align-items: center;
+  min-width: 100%;
+  width: max-content;
+  min-height: 24px;
+  user-select: none;
+  line-height: 24px;
+}
+.codeReview .sourceLines button span {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  width: 56px;
+  flex: none;
+  padding-right: 10px;
+  background: #f7f9fc;
+  color: #7889a0;
+  font:
+    12px/24px ui-monospace,
+    monospace;
+}
+.codeReview .sourceLines button code {
+  background: transparent;
+  color: inherit;
+  font:
+    13px/24px ui-monospace,
+    monospace;
+  white-space: pre;
+  padding: 0 14px;
+  tab-size: 4;
+}
+.codeReview button:hover {
+  background: #f5f8fe;
+}
+.codeReview .sourceLines [aria-pressed="true"] {
+  background: #e6efff;
+}
+.codeReview .sourceLines [aria-pressed="true"] span {
+  background: #cbdfff;
+  color: #1e468d;
+}
+.codeReview button:focus-visible {
+  outline: 2px solid #3466c8;
+  outline-offset: -2px;
+}
+.sourceNotes {
+  border-top: 1px solid #dbe4f1;
+  max-height: 120px;
+  overflow: auto;
+}
+.sourceNotes button {
+  width: 100%;
+  padding: 8px 12px;
+  font: 13px system-ui;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.sourceNotes b,
+.sourceLines svg {
+  color: #2452b7;
+}
+@media (pointer: coarse) {
+  .codeReview .sourceLines button {
+    min-height: 36px;
+  }
+}

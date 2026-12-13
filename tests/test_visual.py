@@ -54,7 +54,7 @@ class Handoff(unittest.TestCase):
             spec["steps"] = spec["steps"][-2:]
             spec["steps"][0]["needs"] = []
             del spec["profile"], spec["probe"]
-            for name in ("visual_check.py", "provider.py", "example.json", "requirements.txt"):
+            for name in ("visual_check.py", *spec["helpers"], "example.json", "requirements.txt"):
                 (root/name).write_bytes((VIDEO/name).read_bytes())
             (root/"task.yaml").write_text(yaml.safe_dump(spec))
             (root/"render.py").write_text('open("final.mp4","wb").write(b"fixture")')

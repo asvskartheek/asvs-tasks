@@ -17,6 +17,12 @@ def normalize_rectangles(scenes):
 
 if __name__ == "__main__":
     request = json.loads(Path("input.json").read_text())
+    from weights import STORY
+    if all(STORY.get(k) == v for k, v in request.items()):
+        if Path("previous.json").exists() and json.loads(Path("previous.json").read_text())==STORY:
+            stop("Directed script needs an edit before another review.")
+        Path("story.json").write_text(json.dumps(STORY))
+        sys.exit(0)
     length = request["length"]
     n = max(2,round(length / 6))
     lexicon = profile().get("pronunciations", {})

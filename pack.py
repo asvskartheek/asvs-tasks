@@ -20,6 +20,8 @@ def build(source, target):
         raise ValueError("Only standalone Python scripts are supported")
     files = [source / name for name in sorted(scripts | {"task.yaml", "requirements.txt", "README.md", "example.json"})]
     files += [runtime / "task", runtime / "runtime.py"]
+    if spec["id"]=="create-video":
+        files.append(base / "console" / "cycles.py")
     if any(p.is_symlink() or not p.is_file() for p in files):
         raise ValueError("Only regular files are allowed")
     with zipfile.ZipFile(target, "w") as archive:
