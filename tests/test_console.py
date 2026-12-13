@@ -1,0 +1,170 @@
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from console.server import decide, digest, messages, snapshot
+
+
+class ReviewTest(unittest.TestCase):
+    def write(self, name, value):
+        (self.root / name).write_text(json.dumps(value))
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        state = {}
+        events = []
+        plan = []
+        for name, file in [
+            ("script", "story.json"),
+            ("voice", "speech.zip"),
+            ("render", "final.mp4"),
+            ("visual-review", "visual.json"),
+        ]:
+            self.write(
+                file,
+                {"video": state["render"]["sha256"], "criteria": {}}
+                if name == "visual-review"
+                else name,
+            )
+            state[name] = {"sha256": digest(self.root / file)}
+            plan.append(dict(step=name, seconds=4, basis="initial"))
+            events.append(dict(step=name, time=2, status="passed", **state[name]))
+        self.write("state.json", state)
+        self.write("cover.jpg", "cover")
+        self.manifest = dict(
+            sha256=state["render"]["sha256"],
+            cover=digest(self.root / "cover.jpg"),
+            platforms={
+                "a": dict(account="test", visibility="public", caption="text"),
+                "b": {},
+            },
+        )
+        self.write("destinations.json", self.manifest)
+        self.events = [
+            dict(
+                status="started",
+                time=1,
+                request={"length": 120},
+                forecast={"steps": plan},
+            ),
+            *events,
+            dict(status="passed", time=3),
+        ]
+        self.save()
+        self.action = dict(
+            action="approve",
+            version=snapshot(self.root)[1]["version"],
+            revision=0,
+            targets=["a"],
+        )
+
+    def save(self):
+        (self.root / "live.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in self.events)
+        )
+
+    def test_scope_and_replay(self):
+        with self.assertRaises(ValueError):
+            decide(self.root, dict(self.action, targets=[]))
+        with self.assertRaises(KeyError):
+            decide(self.root, dict(self.action, targets=["unknown"]))
+        before = set(self.root.iterdir())
+        decide(self.root, self.action)
+        self.assertEqual(
+            set(self.root.iterdir()) - before, {self.root / "decisions.jsonl"}
+        )
+        self.assertEqual(list(snapshot(self.root)[1]["decision"]["targets"]), ["a"])
+        with self.assertRaises(ValueError):
+            decide(self.root, self.action)
+
+    def test_stale(self):
+        decide(self.root, self.action)
+        for field in ("account", "visibility", "caption"):
+            self.manifest["platforms"]["a"][field] = "different"
+            self.write("destinations.json", self.manifest)
+            self.assertIsNone(snapshot(self.root)[1]["decision"])
+            with self.assertRaises(ValueError):
+                decide(self.root, dict(self.action, revision=1))
+        self.write("final.mp4", "edited")
+        self.assertIsNone(snapshot(self.root)[1])
+
+    def test_blocked_control(self):
+        self.events[-1]["status"] = "blocked"
+        self.events[-2].update(status="failed", reason="composition")
+        self.save()
+        self.assertIsNone(snapshot(self.root)[1])
+        self.assertIn("composition", json.dumps(messages(self.root)))
+        with self.assertRaises(ValueError):
+            decide(self.root, self.action)
+
+    def test_notes(self):
+        with self.assertRaises(ValueError):
+            decide(self.root, dict(self.action, action="revise"))
+        note = decide(
+            self.root, dict(self.action, action="revise", at=22.5, note="Check cut")
+        )
+        self.assertEqual(note["at"], 22.5)
+        self.assertFalse(note["targets"])
+        decide(self.root, dict(self.action, action="reject", revision=1))
+        self.assertEqual(snapshot(self.root)[1]["decision"]["action"], "reject")
+
+    def test_http_boundary(self):
+        import http.client
+        import threading
+        from http.server import ThreadingHTTPServer
+        from console.server import Handler
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server.root = self.root
+        server.host = "127.0.0.1:%d" % server.server_port
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def request(method, path, body=None, **headers):
+            connection = http.client.HTTPConnection(server.host, timeout=3)
+            connection.request(method, path, body=body, headers=headers)
+            response = connection.getresponse()
+            payload = response.read()
+            connection.close()
+            return response.status, payload
+
+        video = "/video/" + self.action["version"]
+        status, content = request("GET", video, Range="bytes=0-2")
+        self.assertEqual(
+            (status, content), (206, (self.root / "final.mp4").read_bytes()[:3])
+        )
+        self.assertEqual(request("GET", "/speech.zip")[0], 404)
+        self.assertEqual(request("GET", "/messages", Host="example.org")[0], 403)
+        body = json.dumps(self.action)
+        headers = {"Content-Type": "application/json", "Origin": "https://example.org"}
+        self.assertEqual(request("POST", "/decision", body, **headers)[0], 403)
+        headers["Origin"] = "http://" + server.host
+        self.assertEqual(request("POST", "/publish", body, **headers)[0], 403)
+        self.assertFalse((self.root / "decisions.jsonl").exists())
+        self.assertEqual(request("POST", "/decision", body, **headers)[0], 200)
+        self.assertEqual(request("POST", "/decision", body, **headers)[0], 409)
+        self.write("cover.jpg", "changed")
+        self.assertEqual(request("GET", video)[0], 404)
+
+    def test_history_and_interrupted_line(self):
+        self.events = self.events[:1] + [
+            dict(step="script", time=3, status="running", attempt=1),
+            dict(step="script", time=4, status="failed", attempt=1, reason="revise"),
+            dict(step="script", time=5, status="running", attempt=2),
+            dict(step="script", time=6, status="verifying", attempt=2),
+        ]
+        self.save()
+        with (self.root / "live.jsonl").open("a") as log:
+            log.write('{"step":')
+        summary, review = snapshot(self.root)
+        self.assertIsNone(review)
+        self.assertEqual(summary["rows"][0]["attempt"], 2)
+        self.assertEqual(summary["rows"][0]["failures"], ["revise"])
+        self.assertEqual(summary["rows"][1]["status"], "queued")

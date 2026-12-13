@@ -202,7 +202,14 @@ def execute(spec, obj, root, limit, plan):
     outputs, events = {}, []
     common = [spec["version"], digest(RUNNER), digest(BASE / "requirements.txt"), obj, EXTRA]
 
+    def trace(**event):
+        with (root / "live.jsonl").open("a") as stream:
+            stream.write(json.dumps(dict(event, time=time.time())) + "\n")
+
+    trace(status="started", forecast=plan, request=obj)
+
     def emit(**event):
+        trace(**event)
         events.append(event)
         with (root / "events.jsonl").open("a") as f:
             f.write(json.dumps(dict(event, time=time.time())) + "\n")
@@ -221,6 +228,7 @@ def execute(spec, obj, root, limit, plan):
     for index, step in enumerate(spec["steps"]):
         step_start = time.monotonic()
         key = step["id"]
+        trace(step=key, status="running", attempt=1)
         deps = [outputs[n] for n in step["needs"]]
         out = root / step["output"]
         identity = signature(step, common, deps)
@@ -260,6 +268,8 @@ def execute(spec, obj, root, limit, plan):
         for attempt in range(1, step.get("attempts", spec["budget"]["attempts"])+1):
             before, usage = time.monotonic(), cpu()
             row = dict(step=key, attempt=attempt)
+            if attempt > 1:
+                trace(**row, status="running")
             try:
                 with tempfile.TemporaryDirectory(dir=root) as folder:
                     work = Path(folder)
@@ -279,6 +289,7 @@ def execute(spec, obj, root, limit, plan):
                     fingerprint = digest(candidate)
                     if step.get("revise_json") and candidate.stat().st_size <= 65536:
                         draft = candidate.read_bytes()
+                    trace(**row, status="verifying")
                     evidence = invoke(step["verify"], work, step_deadline)
                     if digest(candidate) != fingerprint or time.monotonic() >= step_deadline:
                         raise RuntimeError("output changed or expired during verification")
@@ -335,6 +346,8 @@ def main():
         print(json.dumps(dict(forecast=plan)), file=sys.stderr, flush=True)
         forecast_start = time.monotonic()
         result = execute(spec, obj, root, limit, plan)
+        with (root / "live.jsonl").open("a") as stream:
+            stream.write(json.dumps(dict(status=result["status"], time=time.time())) + "\n")
         result.update(forecast=plan, finished_at=timestamp(time.time()),
                       forecast_error_s=round(time.monotonic()-forecast_start-plan["seconds"], 4))
         with (root / "timing.jsonl").open("a") as f:

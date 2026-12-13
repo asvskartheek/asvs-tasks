@@ -1,0 +1,288 @@
+"""Local, read-only task monitor plus a decision journal. No platform clients."""
+
+import argparse
+import fcntl
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import re
+import time
+
+HERE = Path(__file__).resolve().parent
+CATALOG = "https://asvs-tasks.invalid/catalog/task-v1.json"
+PASS = {"passed", "reused", "rechecked"}
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def key(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
+
+
+def read(path, default=None):
+    return json.loads(path.read_text()) if path.exists() else default
+
+
+def lines(path):
+    if not path.exists():
+        return []
+    return [
+        json.loads(line)
+        for line in path.read_text().splitlines(True)
+        if line.endswith("\n")
+    ]
+
+
+def snapshot(root):
+    events = lines(root / "live.jsonl")
+    start = max(i for i, e in enumerate(events) if e["status"] == "started")
+    first = events[start]
+    state = read(root / "state.json", {})
+    elapsed = (
+        events[-1]["time"]
+        if "step" not in events[-1] and len(events) > start + 1
+        else time.time()
+    ) - first["time"]
+    rows = []
+    remaining = 0
+    for plan in first["forecast"]["steps"]:
+        name = plan["step"]
+        history = [e for e in events[start:] if e.get("step") == name]
+        last = history[-1] if history else {}
+        status = last.get("status", "queued")
+        duration = 0
+        if history:
+            end = time.time() if status in ("running", "verifying") else last["time"]
+            duration = end - history[0]["time"]
+        if status not in PASS:
+            remaining += max(0, plan["seconds"] - duration)
+        evidence = last.get("evidence") or (
+            state.get(name, {}).get("evidence") if status == "reused" else None
+        )
+        rows.append(
+            dict(
+                name=name,
+                status=status,
+                elapsed=round(duration, 2),
+                estimate=plan["seconds"],
+                basis=plan["basis"],
+                attempt=last.get("attempt", 1) if history else 0,
+                bytes=last.get("bytes"),
+                cpu=last.get("child_cpu_s"),
+                evidence=evidence,
+                failures=[
+                    e["reason"]
+                    for e in events
+                    if e.get("step") == name and "reason" in e
+                ],
+            )
+        )
+    status = events[-1]["status"] if "step" not in events[-1] else "running"
+    summary = dict(
+        title=first["request"].get("topic", root.name),
+        status=status,
+        elapsed=round(elapsed, 1),
+        remaining=round(remaining) if status in ("running", "started") else None,
+        rows=rows,
+    )
+    review = None
+    if status == "passed" and all(row["status"] in PASS for row in rows):
+        review = checkpoint(root, state, first, events[start:])
+    return summary, review
+
+
+def checkpoint(root, state, first, events):
+    manifest = read(root / "destinations.json")
+    if not manifest:
+        return None
+    for step, file in [
+        ("script", "story.json"),
+        ("voice", "speech.zip"),
+        ("render", "final.mp4"),
+        ("visual-review", "visual.json"),
+    ]:
+        record = state.get(step, {})
+        path = root / file
+        event = next((e for e in reversed(events) if e.get("step") == step), {})
+        if (
+            event.get("status") not in PASS
+            or event.get("sha256") != record.get("sha256")
+            or not path.is_file()
+            or path.is_symlink()
+            or digest(path) != record.get("sha256")
+        ):
+            return None
+    video = state["render"]["sha256"]
+    report = read(root / "visual.json")
+    if report["video"] != video or manifest["sha256"] != video:
+        return None
+    cover = root / "cover.jpg"
+    if not cover.is_file() or cover.is_symlink() or digest(cover) != manifest["cover"]:
+        return None
+    journal = lines(root / "decisions.jsonl")
+    version = key([first["time"], manifest, state["visual-review"]["sha256"]])
+    current = journal[-1] if journal and journal[-1]["version"] == version else None
+    return dict(
+        version=version,
+        revision=len(journal),
+        manifest=manifest,
+        decision=current,
+        stale=bool(journal and not current),
+        criteria=report["criteria"],
+        length=first["request"]["length"],
+    )
+
+
+def decide(root, data):
+    with (root / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _, review = snapshot(root)
+        if not review or any(data[k] != review[k] for k in ("version", "revision")):
+            raise ValueError("Stale review")
+        action = data["action"]
+        targets = data.get("targets", [])
+        note = data.get("note", "").strip()
+        at = data.get("at", 0)
+        if (
+            action not in ("approve", "reject", "revise")
+            or not 0 <= at <= review["length"]
+        ):
+            raise ValueError("Invalid decision")
+        if action == "revise" and not note:
+            raise ValueError("Describe the change")
+        if not isinstance(targets, list) or (action == "approve" and not targets):
+            raise ValueError("Choose destinations")
+        selected = (
+            {k: review["manifest"]["platforms"][k] for k in targets}
+            if action == "approve"
+            else {}
+        )
+        entry = dict(
+            version=review["version"],
+            time=time.time(),
+            action=action,
+            note=note,
+            at=at,
+            targets=selected,
+            sha256=review["manifest"]["sha256"],
+            cover=review["manifest"]["cover"],
+        )
+        with (root / "decisions.jsonl").open("a") as f:
+            f.write(json.dumps(entry) + "\n")
+        return entry
+
+
+def messages(root):
+    summary, review = snapshot(root)
+    result = []
+    for surface, component, data in [
+        ("run", "Run", summary),
+        ("review", "Review", review),
+    ]:
+        for op, body in [
+            ("createSurface", dict(catalogId=CATALOG)),
+            (
+                "updateComponents",
+                dict(
+                    components=[
+                        dict(
+                            id="root",
+                            component=component,
+                            payload={"@path": "/payload"},
+                        )
+                    ]
+                ),
+            ),
+            ("updateDataModel", dict(path="/", value=dict(payload=json.dumps(data)))),
+        ]:
+            result.append({"version": "1.0", op: dict(surfaceId=surface, **body)})
+    return result
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, body, mime="application/json", status=200, span=None):
+        if not isinstance(body, bytes):
+            body = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+        )
+        if span:
+            self.send_header("Content-Range", span)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.headers.get("Host") != self.server.host:
+            return self.send_error(403)
+        root = self.server.root
+        if self.path == "/messages":
+            return self.send(messages(root))
+        for url, file, mime in [
+            ("/", "index.html", "text/html"),
+            ("/app.js", "dist/app.js", "text/javascript"),
+            ("/style.css", "style.css", "text/css"),
+            ("/base.css", "node_modules/daisyui/daisyui.css", "text/css"),
+        ]:
+            if self.path == url:
+                return self.send((HERE / file).read_bytes(), mime)
+        if self.path.startswith(("/video/", "/cover/")):
+            _, review = snapshot(root)
+            if review and self.path == "/cover/" + review["version"]:
+                return self.send((root / "cover.jpg").read_bytes(), "image/jpeg")
+            if review and self.path == "/video/" + review["version"]:
+                body = (root / "final.mp4").read_bytes()
+                if hashlib.sha256(body).hexdigest() != review["manifest"]["sha256"]:
+                    return self.send_error(409)
+                r = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+                if r:
+                    a, b = int(r[1]), min(int(r[2] or len(body) - 1), len(body) - 1)
+                    if a > b:
+                        return self.send_error(416)
+                    return self.send(
+                        body[a : b + 1], "video/mp4", 206, f"bytes {a}-{b}/{len(body)}"
+                    )
+                return self.send(body, "video/mp4")
+        self.send_error(404)
+
+    def do_POST(self):
+        if (
+            self.path != "/decision"
+            or self.headers.get("Host") != self.server.host
+            or self.headers.get("Origin") != "http://" + self.server.host
+            or self.headers.get("Content-Type") != "application/json"
+        ):
+            return self.send_error(403)
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+            if not 0 < n <= 8192:
+                raise ValueError()
+            self.send(decide(self.server.root, json.loads(self.rfile.read(n))))
+        except (ValueError, KeyError, TypeError, AttributeError, BlockingIOError):
+            self.send(
+                {"error": "Decision invalid or review changed. Check the current cut."},
+                status=409,
+            )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--port", type=int, default=4817)
+    parser.add_argument("--decision", help="Explicit owner decision as JSON")
+    args = parser.parse_args()
+    if args.decision:
+        print(json.dumps(decide(args.root, json.loads(args.decision))))
+    else:
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+        server.root = args.root
+        server.host = f"127.0.0.1:{args.port}"
+        server.serve_forever()
