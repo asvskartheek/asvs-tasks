@@ -56,11 +56,23 @@ def encode(story, speech, stamp):
                 return font
             size-=2
         raise ValueError("Text would overflow")
-    def paint(scene, t):
+    def stage_scale(scene):
+        # Both endpoints bound the whole tween. Leave a clear band above the captions.
+        bottom = 1
+        for kind, _, *poses in scene["art"]:
+            for xy in poses:
+                extent = xy[1]+xy[2] if kind == "circle" else max(xy[1::2])
+                bottom = max(bottom, extent)
+        return min(1.0, h * .78 / (bottom * 2))
+
+    def paint(scene, t, scale):
         im = Image.new("RGB", (w,h), scene["background"])
         d = ImageDraw.Draw(im)
         for kind, color, *poses in scene["art"]:
-            coords = [round(2*(a+(b-a)*t)) for a,b in zip(poses[0],poses[-1])]
+            coords = []
+            for j, (a,b) in enumerate(zip(poses[0], poses[-1])):
+                offset = (1-scale)*w/2 if j % 2 == 0 and not (kind == "circle" and j == 2) else 0
+                coords.append(round(2*scale*(a+(b-a)*t)+offset))
             if kind == "circle":
                 x,y,r=coords
                 d.ellipse((x-r,y-r,x+r,y+r),fill=color)
@@ -82,6 +94,7 @@ def encode(story, speech, stamp):
         for i,scene in enumerate(scenes):
             start,duration=timeline[i]
             end=timeline[i+1][0] if i+1<len(timeline) else length
+            scale=stage_scale(scene)
             words=scene["line"].split()
             chunks=[]
             for j in range(0,len(words),3):
@@ -91,7 +104,7 @@ def encode(story, speech, stamp):
                 t=max(0,frame/rate-start)
                 progress=min(1,t/(end-start))
                 # Move individual layers in scene coordinates, keeping the camera fixed.
-                img=paint(scene, progress*progress*(3-2*progress))
+                img=paint(scene, progress*progress*(3-2*progress), scale)
                 d=ImageDraw.Draw(img)
                 idx=min(len(chunks)-1,int(t/duration*len(words))//3)
                 label,font=chunks[idx]
