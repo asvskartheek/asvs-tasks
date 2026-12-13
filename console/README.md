@@ -67,3 +67,17 @@ verification. Review history and worker errors stay with the run.
 A blocked or interrupted job keeps its claim to prevent repeated charges. Inspect
 work.jsonl and worker.log before manual recovery. The new cut needs its own decision.
 Finish audio and pronunciation review manually before accepting any platform handoff.
+
+## Task metrics
+
+The original run folder is the task identity. The console folds its events and
+all claimed revisions into one history. An iteration starts each time the runner
+starts, including a retry that reuses prior outputs. Step retries count additional
+attempts within one iteration. Owner revisions count distinct accepted change
+requests. Renders count newly generated MP4s that passed technical verification,
+including those subsequently returned by the visual reviewer.
+
+Runner time sums pipeline execution intervals. Total elapsed starts at the first
+iteration and includes editing and review waits until approval or rejection.
+The time bar estimates the current iteration only. An unsuccessful iteration is
+retained in history while work continues under the same task.

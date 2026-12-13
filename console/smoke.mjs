@@ -42,7 +42,10 @@ try {
       v.currentTime = 17
     })
     await page.getByText("Mark time").click()
-    await page.getByText("0:17").waitFor({ timeout: 2500 })
+    await page
+      .locator("button")
+      .filter({ hasText: /^0:17$/ })
+      .waitFor({ timeout: 2500 })
     await page.setViewportSize({ width: 390, height: 844 })
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
   }

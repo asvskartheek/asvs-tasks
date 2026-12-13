@@ -38,8 +38,9 @@ def lines(path):
     ]
 
 
-def snapshot(root):
-    events = lines(root / "live.jsonl")
+def snapshot(root, events=None):
+    if events is None:
+        events = lines(root / "live.jsonl")
     start = max(i for i, e in enumerate(events) if e["status"] == "started")
     first = events[start]
     state = read(root / "state.json", {})
@@ -212,17 +213,87 @@ def family(root):
     return timeline(root)
 
 
-def messages(root):
+def task_summary(root):
+    """Fold the original and all its child attempts into one task."""
     current, history = family(root)
-    summary, review = snapshot(current)
+    parents = []
+    cursor = current
+    while cursor != root:
+        parents.append(cursor)
+        cursor = cursor.parents[4]
+    events = [e for p in [root, *reversed(parents)] for e in lines(p / "live.jsonl")]
+    summary, review = snapshot(current, events)
     summary["revisions"] = history
-    if (
-        review
-        and review.get("decision")
-        and review["decision"]["action"] == "revise"
-        and history
-    ):
+    journal = lines(current / "decisions.jsonl")
+    decision = review.get("decision") if review else None
+    latest = history[-1]["log"] if history else []
+    worker = next((e for e in reversed(latest) if e["stage"] == "Revise reel"), {})
+    attempts = summary["attempts"]
+    now = summary["now"]
+    for number, a in enumerate(attempts, 1):
+        a["iteration"] = number
+        a["revision"] = sum(r["review"]["time"] <= a["start"] for r in history)
+        if a["status"] == "blocked":
+            a["status"] = "Reworked" if number < len(attempts) else "Needs revision"
+        elif a["status"] == "passed":
+            a["status"] = "Verified"
+        if number < len(attempts) and "end" not in a:
+            a["status"] = "Interrupted"
+            a["end"] = max(
+                [a["start"]] + [s.get("end", s["start"]) for s in a["stages"]]
+            )
+    if decision and decision["action"] in ("approve", "reject"):
+        state = {"approve": "Approved", "reject": "Rejected"}[decision["action"]]
+    elif decision and decision["action"] == "revise":
+        state = (
+            "Needs attention"
+            if worker.get("status") == "failed"
+            else "Revision requested"
+        )
+    elif summary["status"] in ("running", "started"):
+        state = "Revising" if history else "Creating"
+    elif worker.get("status") == "failed":
+        state = "Needs attention"
+    elif review:
+        state = "Awaiting review"
+    elif summary["status"] == "blocked":
+        state = "Revising" if worker.get("status") == "running" else "Needs attention"
+    else:
+        state = "Preparing review" if history else "Verified"
+    stages = [s for a in attempts for s in a["stages"]]
+    finish = decision["time"] if state in ("Approved", "Rejected") else now
+    summary["task"] = dict(
+        id=root.name,
+        state=state,
+        started=attempts[0]["start"],
+        elapsed=max(0, finish - attempts[0]["start"]),
+        active=sum(max(0, a.get("end", now) - a["start"]) for a in attempts),
+        iterations=len(attempts),
+        revisions=len(history)
+        + int(
+            bool(
+                decision
+                and decision["action"] == "revise"
+                and (not history or history[-1]["review"] != decision)
+            )
+        ),
+        renders=sum(s["name"] == "render" and s["status"] == "passed" for s in stages),
+        retries=sum(
+            e.get("attempt", 1) > 1 and e["status"] == "running" for e in events
+        ),
+        reused=sum(s["status"] == "reused" for s in stages),
+        failed=sum(
+            s["status"] in ("failed", "check_failed", "timeout") for s in stages
+        ),
+        verified=sum(a["status"] == "Verified" for a in attempts),
+    )
+    if decision and decision["action"] == "revise" and history:
         review = None
+    return summary, review
+
+
+def messages(root):
+    summary, review = task_summary(root)
     result = []
     for surface, component, data in [
         ("run", "Run", summary),

@@ -535,3 +535,51 @@ article {
     grid-column: 1/-1;
   }
 }
+.taskMetrics {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  margin: 15px 0;
+  background: #16213b;
+  border-radius: 14px;
+  padding: 18px;
+  color: white;
+}
+.taskMetrics > div {
+  padding: 0 14px;
+  border-left: 1px solid #364562;
+}
+.taskMetrics > div:first-child {
+  border: none;
+  color: #97e5dc;
+}
+.taskMetrics small {
+  font: 500 13px system-ui;
+  color: #cad4ec;
+  white-space: nowrap;
+}
+.taskMetrics strong {
+  font-size: 27px;
+  letter-spacing: -1px;
+}
+.history details summary {
+  grid-template-columns: 124px 120px 1fr 60px;
+}
+@media (max-width: 860px) {
+  .taskMetrics {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px 0;
+    padding: 12px 0;
+  }
+  .taskMetrics small {
+    font-size: 11px;
+  }
+  .taskMetrics strong {
+    font-size: 21px;
+  }
+  .taskMetrics > div {
+    padding: 0 9px;
+  }
+  .history details summary {
+    grid-template-columns: 110px 80px 1fr 45px;
+  }
+}

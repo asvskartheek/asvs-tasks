@@ -38,6 +38,7 @@ function Run({
   started,
   now,
   revisions = [],
+  task,
 }) {
   const [delta, tick] = useState(0)
   const live = remaining != null
@@ -77,10 +78,17 @@ function Run({
   const revision = revisions.at(-1)
   const working = revision && revision.review.time > started
   const track = (stage) => revision?.log.filter((e) => e.stage === stage).at(-1)
-  const problem = blocked || track("Revise reel")?.status === "failed"
-  const busy =
-    working ||
-    (revision && !problem && track("Revise reel")?.status !== "passed")
+  const problem = task.state === "Needs attention"
+  const busy = [
+    "Revising",
+    "Revision requested",
+    "Preparing review",
+    "Creating",
+  ].includes(task.state)
+  const duration = (s) =>
+    s >= 3600
+      ? Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m"
+      : clock(s)
   const total = (a) => Math.max(0, (a.end ?? now + delta) - a.start)
   const longest = Math.max(1, ...attempts.map(total))
   const end = live ? now + remaining : started + elapsed
@@ -96,19 +104,28 @@ function Run({
           Task Console
         </strong>
         <span>
-          Run {String(attempts.length).padStart(2, "0")}{" "}
-          <em className={problem ? "stop" : live || busy ? "live" : "ok"}>
-            {problem
-              ? "Blocked"
-              : live
-                ? "Running"
-                : busy
-                  ? "Revising"
-                  : "Verified"}
+          <code>Task {task.id.slice(0, 8)}</code>
+          <em className={problem ? "stop" : busy ? "live" : "ok"}>
+            {task.state}
           </em>
         </span>
       </nav>
       <h1>{title}</h1>
+      <section className="taskMetrics">
+        {[
+          ["Iterations", task.iterations],
+          ["Owner revisions", task.revisions],
+          ["Renders", task.renders],
+          ["Step retries", task.retries],
+          ["Runner time", duration(task.active + delta)],
+          ["Total elapsed", duration(task.elapsed + delta)],
+        ].map(([name, value]) => (
+          <div key={name}>
+            <small>{name}</small>
+            <strong>{value}</strong>
+          </div>
+        ))}
+      </section>
       {revision && (
         <section className="feedback">
           <header>
@@ -165,13 +182,17 @@ function Run({
             <div className="metrics">
               <div>
                 <small>
-                  {live ? "Estimated finish" : blocked ? "Stopped" : "Finished"}{" "}
+                  {live
+                    ? "Iteration ETA"
+                    : blocked
+                      ? "Last attempt"
+                      : "Verified"}{" "}
                   · IST
                 </small>
                 <strong>{over ? "Over estimate" : stamp(end)}</strong>
               </div>
               <div>
-                <small>Elapsed</small>
+                <small>Iteration {task.iterations}</small>
                 <strong>{clock(seconds)}</strong>
               </div>
               <div>
@@ -200,14 +221,14 @@ function Run({
                 {live
                   ? "~" + Math.floor(progress) + "% of estimated time"
                   : blocked
-                    ? "Stopped at " + (names[blocked.name] || blocked.name)
+                    ? "Reworking " + (names[blocked.name] || blocked.name)
                     : "100%"}
               </span>
             </div>
             <div
               className="rail"
               role="progressbar"
-              aria-label="Estimated run progress"
+              aria-label="Estimated iteration progress"
               aria-valuenow={Math.floor(progress)}
             >
               <div
@@ -293,20 +314,27 @@ function Run({
           </div>
         </>
       )}
-      {blocked && (
+      {blocked && problem && (
         <div className="issue" role="alert">
           {blocked.failures.at(-1)}
         </div>
       )}
       <details className="history" open={status !== "passed"}>
-        <summary>Run history · {attempts.length}</summary>
+        <summary>Iteration history · {attempts.length}</summary>
+        <p>
+          Started {stamp(task.started)} IST · {task.verified} verified
+          iterations · {task.reused} reused steps · {task.failed} failed
+          attempts
+        </p>
         {attempts
           .slice()
           .reverse()
           .map((a, i) => (
             <details key={a.start}>
               <summary>
-                <code>{stamp(a.start)}</code>
+                <code>
+                  #{a.iteration} · {stamp(a.start)}
+                </code>
                 <span>{a.status}</span>
                 <div className="gantt">
                   {a.stages.map((s, j) => (

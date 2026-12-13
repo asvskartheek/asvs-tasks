@@ -272,6 +272,14 @@ class ReviewTest(unittest.TestCase):
         )
         current, history = timeline(self.root)
         self.assertEqual(current, child)
+        from console.server import task_summary
+
+        summary, _ = task_summary(self.root)
+        metrics = summary["task"]
+        self.assertEqual(metrics["iterations"], 2)
+        self.assertEqual(metrics["id"], self.root.name)
+        self.assertEqual(metrics["revisions"], 1)
+        self.assertEqual(metrics["state"], "Awaiting review")
         self.assertEqual(len(history), 1)
         with self.assertRaises(ValueError):
             decide(current, self.action)

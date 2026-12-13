@@ -193,7 +193,7 @@ def encode(story, speech, stamp):
             poly([(260,918),(460,918),(380,840),(340,840)],'#ba642c')
             line((247,918,474,918),gold,8)
             for side in (-1,1):
-                x,y=cx+side*180*cos(tilt),cy+side*180*sin(tilt)
+                x,y=cx+side*195*cos(tilt),cy+side*195*sin(tilt)
                 line((cx,cy,x,y),'#ab5326',22)
                 line((cx,cy-8,x,y-8),gold,5)
                 oval((x-15,y-15,x+15,y+15),gold,ink,3)
@@ -201,7 +201,14 @@ def encode(story, speech, stamp):
                 for dx in (-144,0,144):
                     line((x,y,x+dx,base),'#efb765',4)
                 oval((x-145,base-23,x+145,base+23),'#74301f',gold,4)
-                if shot==9:
+                if 10<=shot<=14 and side<0:
+                    for j,(m,u) in enumerate(zip([8,4,1],drops)):
+                        if u>0:
+                            y1=base-[76,192,276][j]
+                            x1=94+(x-94)*u-27*sin(u*pi)
+                            y0=[75,169,306][j]
+                            rock(x1,y0+(y1-y0)*u,m,.64+.68*u,.66+.1*u)
+                elif shot==9:
                     if side<0:
                         rock(x,base-103,8,1.7,.72)
                     else:
@@ -216,7 +223,7 @@ def encode(story, speech, stamp):
                         rock(x-71,base-63-(160*(1-ease(3*t)) if shot==5 else 0),pair,1.27)
                         if shot!=5:
                             rock(x+71,base-63-191*(1-fill),pair,1.27)
-                elif side<0 and shot in (0,1,11,13,14,19):
+                elif side<0 and shot in (0,1,19):
                     for j,m in enumerate(masses):
                         fall=65*(1-ease((t-[0,.28,.62][j])*6)) if shot==13 else 0
                         rock(x,base-[76,192,276][j]-fall,m,1.32,.76)
@@ -243,20 +250,30 @@ def encode(story, speech, stamp):
                 for j in range(5):
                     d.arc((x-147,base-70+j*6,x+147,base+70-j*6),8,172,gold,2)
                 line((x-148,base,x+148,base),'#ffdd88',7)
+                if shot in (6,7,8,9,16,17,18):
+                    if pair:
+                        value=pair*2 if side<0 or fill>.85 else pair
+                    elif shot==9:
+                        value=8 if side<0 else min(8,int(t*11))
+                    else:
+                        value=sum(masses) if side<0 or shot!=13 else None
+                    if value:
+                        text(x,base+102,value,53,gold)
             for r,c in [(32,ink),(26,gold),(17,'#873e1d'),(7,ivory)]:
                 oval((360-r,410-r,360+r,410+r),c)
 
+        phase = 0.0
         load = min(1, t*2)
         if shot in (0,1,19):
             # One bead comes off the top of the pile. Its flight and the
             # damped response of the beam share the same release instant.
-            u=1-ease(t*1.38) if shot==19 else .89+.11*t if shot==1 else t
+            u=1-ease(t*1.38) if shot==19 else .89+.11*t if shot==1 else .18+.82*t
             v=ease((u-.13)/.72)
             tilt=-story.get("swing",.32)*ease((u-.17)/.23)
             tilt+=.082*sin(29*u)*math.exp(-2*u)
             balance(tilt,[8,4,1],1)
-            bx=360+180*cos(tilt)
-            by=410+180*sin(tilt)+327-116
+            bx=360+195*cos(tilt)
+            by=410+195*sin(tilt)+327-116
             x=bx-27-170*v+85*sin(v*pi)
             y=by-230*sin(pi*v)+56*v
             r=29+218*v**3+(165*t if shot==1 else 0)
@@ -265,13 +282,37 @@ def encode(story, speech, stamp):
             piece=gem(True).rotate(-310*v,resample=Image.Resampling.BILINEAR)
             piece=piece.resize((round(2*r),round(2*r)),Image.Resampling.LANCZOS)
             im.paste(piece,(round(x-r),round(y-r)),piece)
+            if shot==0 and t<.31:
+                q=ease(t/.31)
+                # Start in the pan. Reveal the fulcrum as the load changes.
+                rw=242+478*q
+                rh=rw*1280/720
+                a=(538-121)*(1-q)
+                b=(591-215)*(1-q)
+                im=im.resize((720,1280),Image.Resampling.BICUBIC,box=(a,b,min(720,a+rw),min(1280,b+rh)))
             return im
         elif shot==2:
             # Pull through the bore to the stones below.
-            for j,m in enumerate([1,2,4,8]):
-                x=204+298*(j%2)
-                y=326+371*(j//2)
-                rock(x,y,m,1.73,.28+t*.87)
+            text(360,133,"Indus Valley",67,gold)
+            if shot==2:
+                # Reconstructed stamp seal with a long-horned humped bull.
+                clay, relief = '#d7b587', '#513322'
+                d.rounded_rectangle((88,205,494,601),31,clay,relief,8)
+                d.rounded_rectangle((105,221,476,584),19,None,relief,3)
+                line((126,261,451,261),relief,3)
+                poly([(169,395),(216,367),(257,316),(291,331),(310,374),(419,361),
+                      (445,387),(424,458),(436,542),(402,542),(389,455),(288,464),
+                      (270,546),(245,546),(238,456),(201,425),(153,450),(134,427)],relief)
+                for k in range(8):
+                    d.arc((211+k*4,351,307+k*4,456),74,148,clay,2)
+                line((439,390,456,450,447,514),relief,6)
+                poly([(172,404),(126,364),(125,310),(146,354),(203,390)],relief)
+                poly([(190,394),(212,336),(200,310),(189,354),(157,392)],relief)
+                oval((164,401,173,410),clay)
+                line((127,549,453,549),relief,4)
+                rock(469,704,1,4.6,.31+.66*t)
+                for j in range(8):
+                    bead(85+j*32,740+91*sin(j/3+t),24)
             size=round(512+850*ease(3*t))
             if t<.39:
                 lens=gem(True).resize((size,size))
@@ -282,35 +323,32 @@ def encode(story, speech, stamp):
             tilt=-.39*(1-phase)+.046*sin(24*t)*(1-t)
             balance(tilt,[],phase,1)
 
-        elif shot==11:
-            if t>.85: text(360,195,'13 − 8 = 5',72,gold)
-            balance(-.25*ease(t*3),[8],0)
-        elif shot==12:
-            text(360,152,'5 = ?',83,gold)
-            for j in range(5):
-                bead(132+113*j,318,50)
-            for j,m in enumerate([1,2,4]):
-                x=151+202*j
-                y=638+(0 if m==2 else -104)*ease(t*1.5)
-                r=56*m**(1/3)
-                d.rounded_rectangle((x-r,y-r,x+r,y+r),10,['#bbb19a','#bc713a','#6aaa9f'][j],gold if m!=2 else ink,4)
-                for k in range(9):
-                    v=y-r*.8+k*r*.2
-                    line([(x-r+6+i*(2*r-12)/20,v+5*sin(i*.4+t*3+k*.3)) for i in range(21)],ink,3)
-                text(x,y+r+54,m,54,gold)
-        elif shot==13:
-            n=1+int(t>.28)+int(t>.62)
-
-            balance(-.25-.08*ease((t-.28)*6)-.03*ease((t-.62)*6),[8,4,1][:n],0)
-        elif shot==14:
-            if t>.85: text(360,190,'8 + 4 + 1 = 13',65,gold)
-            balance(-.39+.18*ease(t*1.3)+.05*sin(12*t)*(1-t),[8,4,1],ease(t*1.3))
+        elif 10<=shot<=14:
+            # One weighing, continuous across five lines. The front edge
+            # of the same workbench holds the stones still available.
+            beat=shot-10+t
+            drops=[ease((beat-start)/.35) for start in (1.04,3.08,3.52)]
+            poured=ease((beat-4.02)*1.38)
+            total=sum(m for m,u in zip([8,4,1],drops) if u>=.96)
+            tilt=-.19*drops[0]-.105*drops[1]-.035*drops[2]+.15*poured
+            balance(tilt,[],poured)
+            label='0' if total==0 else '8' if total==8 else '8 + 4 = 12' if total==12 else '8 + 4 + 1'
+            if beat>=4.72: label='13 > 12'
+            text(438,106,'13 units',50,ivory)
+            d.text((438,203),label,anchor='mm',font=fit(label,99,436),fill=gold)
+            for j,(m,u) in enumerate(zip([8,4,2,1],[drops[0],drops[1],0,drops[2]])):
+                y=[75,169,243,306][j]
+                if not u:
+                    lit=shot==12 and m in (1,4)
+                    rock(94+12*lit*sin(t*pi),y,m,.74,.66)
+                    text(174,y,m,50,gold if lit else ivory)
         elif shot == 8:
             unit = 2**min(2,int(t*3))
             phase = ease((t*3 % 1)*1.45)
-            text(360,166,f'{unit*2} = {unit} + {unit}',76,gold)
+            text(360,166,f'{unit*2} = {unit} + {unit}',91,gold)
             balance(-.31*(1-phase),[],phase,unit)
         elif shot==3:
+            text(360,139,"Banded chert",61,gold)
             rock(360,554,1,5.9,.72)
             for j in range(4):
                 a=j*pi/2+.72
@@ -325,22 +363,12 @@ def encode(story, speech, stamp):
         elif shot==4:
             y=550+300*ease((t-.74)*4)
             rock(181,y,1,3.05,.63)
-            rock(979-525*ease(t*1.9),y-76,8,2.77,.05+1.32*t)
+            rock(916-471*ease(t*2.2),y-76,8,2.53,.05+1.32*t)
         elif shot==9:
-            if t<.25: text(360,188,'8 × 1',72,gold)
+
             balance(-.3*(1-ease(t*1.24)),[],t)
         elif shot==15:
             balance(-.21+.49*ease(t*2),[8,4,2,1],1)
-        elif shot==10:
-            balance(.04*sin(t*9)*(1-t),[],0)
-            text(360,165,'13',75,gold)
-            for i in range(13):
-                a=math.pi*(1+i/12)
-                x=360+241*math.cos(a)
-                y=340+118*math.sin(a)
-                line((x,y,x+11*math.cos(a),y+21*math.sin(a)),gold if i<13*t else ivory,6)
-            for j,m in enumerate([1,2,4,8]):
-                rock(68+j*78-(122*ease(t*2-1) if j==3 else 0),900-88*(1-ease(t*3-.42*j))-(241*ease(t*2-1) if j==3 else 0),m,.56)
         elif shot in (16,17,18):
             first, count = (1,7) if shot == 16 else (8,8) if shot==17 else (15,1)
             u = min(count-.001,(t*.72+.28*t*t)*count if shot==16 else t*count)
@@ -351,12 +379,38 @@ def encode(story, speech, stamp):
             balance(.19*(1-ease(load*1.55)) if shot!=18 else .03*sin(t*8)*(1-t),masses,1)
         else:
             raise ValueError("Missing shot")
-        if shot==11 and t<.8:
-            # Isolate the eight-unit stone; pull back before the calculation.
-            factor=1+1.84*(1-ease(t/.8))
+        if shot==7 and .18<t<.78:
+            # Cut to a macro view of the pivot during the deflection.
+            im=im.resize((720,1280),Image.Resampling.BICUBIC,box=(276,288,444,586))
+            pointer=ImageDraw.Draw(im)
+            for k in range(-8,9):
+                a=k*.095
+                pointer.line((360+280*sin(a),523-280*cos(a),360+306*sin(a),523-306*cos(a)),
+                             fill=ivory if k else gold,width=5 if k else 11)
+            pointer.polygon([(341,480),(379,480),(360+261*sin(tilt),523-261*cos(tilt))],fill=gold)
+        if shot in (10,11,12,13,14):
+            # Move through the same set without resetting a single weight.
+            # The opening insert shows the stone inventory at reading size.
+            if shot==10 and t<.82:
+                k=ease(max(0,t-.48)/.34)
+                box=(6*(1-k),0,218+502*k,377+903*k)
+                im=im.resize((720,1280),Image.Resampling.BICUBIC,box=box)
+            if shot in (11,13,14):
+                f={11:.42,13:.53,14:.55}[shot]
+                q=ease(1-abs(t-f)/.38)
+                if q>0:
+                    z=1+q*1.47
+                    cx=543 if shot==14 else 172
+                    cy=652 if shot==11 else 617
+                    rw,rh=720/z,1280/z
+                    x0=max(0,min(720-rw,cx-rw/2))
+                    y0=max(0,min(1280-rh,cy-rh*.44))
+                    im=im.resize((720,1280),Image.Resampling.BICUBIC,box=(x0,y0,min(720,x0+rw),min(1280,y0+rh)))
+        if shot==5 and t<.67:
+            factor=1+1.52*(1-ease(t/.67))
             rw,rh=720/factor,1280/factor
-            x0=max(0,min(720-rw,183-rw/2))
-            y0=max(0,min(1280-rh,742-rh*.43))
+            x0=max(0,min(720-rw,181-rw/2))
+            y0=max(0,min(1280-rh,653-rh*.46))
             im=im.resize((720,1280),Image.Resampling.BICUBIC,box=(x0,y0,min(720,x0+rw),min(1280,y0+rh)))
         return im
 
