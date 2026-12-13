@@ -27,6 +27,21 @@ try {
     )
   }
   assert(await page.locator(".bars button").count())
+  assert.equal(await page.locator(".legend i").count(), 5)
+  assert((await page.locator(".tick").count()) >= 2)
+  assert(
+    await page
+      .locator(".bars button")
+      .evaluateAll((buttons) =>
+        buttons.every(
+          (b) =>
+            [...b.children].reduce(
+              (v, i) => v + parseFloat(i.style.height),
+              0,
+            ) <= 100.001,
+        ),
+      ),
+  )
   assert(
     await page
       .locator(".bars i")
@@ -43,6 +58,19 @@ try {
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
     const rows = page.locator(".rows button")
     if (await rows.count()) {
+      if (
+        (await button.innerText()).includes("D1") &&
+        (await page.locator(".batch").count())
+      ) {
+        const slider = page.locator(".batch input").first()
+        await page.locator(".batch summary").first().click()
+        await slider.press("ArrowRight")
+        assert(
+          (await page.locator(".batch details").first().innerText()).includes(
+            "Would",
+          ),
+        )
+      }
       await rows.last().click()
       if ((await button.innerText()).includes("D1")) {
         await page.waitForResponse((r) => r.url().endsWith("/messages"))

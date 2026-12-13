@@ -291,8 +291,10 @@ def attach_checks(paths, attempts):
                         s.setdefault("observations", []).append(row)
                         break
                 break
-        local = read(path / "local.json")
-        if local:
+        for file in ("local.json", "calibration.json"):
+            local = read(path / file)
+            if not local:
+                continue
             for a in attempts:
                 if a["start"] != local["start"]:
                     continue
@@ -305,7 +307,10 @@ def attach_checks(paths, attempts):
                     hashes.get(k) == local["hashes"].get(k) and hashes.get(k)
                     for k in ("render", "voice", "script")
                 ):
-                    a["replay"] = local["checks"]
+                    a.setdefault("replay", []).extend(
+                        dict(r, calibration=file == "calibration.json")
+                        for r in local["checks"]
+                    )
 
 
 def task_summary(root):

@@ -58,6 +58,8 @@ def load():
                        Path.home()/".config"/"asvs-tasks"/(spec["profile"]+".json")).resolve()
         if PROFILE.is_file():
             EXTRA.append(digest(PROFILE))
+            if os.getenv("ASVS_D1_MODEL") or os.getenv("ASVS_D1_PYTHON"):
+                EXTRA.append(canonical([os.getenv(k) for k in ("ASVS_D1_MODEL","ASVS_D1_PYTHON","ASVS_D1_THRESHOLDS")]))
     for helper in spec.get("helpers", []):
         require(re.fullmatch(r"[a-zA-Z0-9_-]+[.]py",helper), "invalid helper")
         EXTRA.append(digest(BASE / helper))
@@ -128,7 +130,7 @@ def invoke(script, cwd, deadline, feedback=""):
         if PROFILE and PROFILE.is_file():
             env["ASVS_CHECK_LOG"] = str((cwd.parent / "checks.jsonl").resolve())
             env["ASVS_CHECK_STEP"] = script
-            for key in ("ASVS_D1_PYTHON", "ASVS_D1_MODEL"):
+            for key in ("ASVS_D1_PYTHON", "ASVS_D1_MODEL", "ASVS_D1_THRESHOLDS"):
                 if os.getenv(key):
                     env[key] = os.environ[key]
         if feedback:

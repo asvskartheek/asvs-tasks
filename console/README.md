@@ -101,14 +101,32 @@ outcomes. Performance percentiles use linear interpolation on fresh attempts.
 
 Set ASVS_D1_PYTHON to an absolute Python executable with mlx_vlm.decision and
 ASVS_D1_MODEL to a local D1 Omni MLX model directory before starting the
-runner or revision server. Five advisory text questions run offline during
-fresh story verification. The independent story and visual gates still run.
+runner or revision server. With D1 configured, each stage checks its inputs
+in code, runs a local batch, then requests agent review only on success.
+Declared pronunciation records are checked before model calls. The independent
+reviewer can discover additional names. Code applies the required visual
+score floors after the reviewer supplies scores. Only verified cuts reach the
+human checkpoint. A retry starts again with the cheap checks.
+
+Eight script questions share one prediction. Four opening-frame questions
+share another prediction once the MP4 exists. Each batch records its own time,
+CPU and memory alongside per-question probabilities. The two promotion
+questions stop the stage at a provisional probability of 0.95 or higher.
+Other questions are advisory by default. Preview a cutoff locally on a saved
+answer without changing any decisions. Configure future runs with a JSON
+object in ASVS_D1_THRESHOLDS, for example `{"subscribe":0.98,"focus":0.4}`.
+Keys in MINIMUM in observations.py flag probabilities below the threshold.
+Other keys flag probabilities at or above it. A null threshold is advisory.
+Changes to these settings invalidate cached stage outputs.
 Keep the check journal private because it includes excerpts from the script.
 
 To measure a saved cut with the current profile and local model, run
 `python3 console/probe.py <run-directory>` from the repository root.
 This replaces local.json for that iteration after verifying the input hashes.
-It never requests generation, changes the approval journal or publishes.
+For D1 calibration on validated script and render inputs use
+`create-video/.venv/bin/python console/probe.py <run-directory> --batch`.
+It saves calibration.json separately. Neither command requests generation,
+changes the approval journal or publishes.
 
 Outside-runner time is partitioned using journal boundaries. Review wait starts
 at verification for the original (an upper bound including package preparation)

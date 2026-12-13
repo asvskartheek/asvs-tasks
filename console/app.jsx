@@ -220,16 +220,194 @@ function collect(attempts, decisions, revisions) {
         })
     }
   }
-  const rank = (r) =>
-    r.status === "running"
-      ? 0
-      : r.status === "failed" && !r.replay
-        ? 1
-        : r.status === "failed"
-          ? 2
-          : 3
   return results.sort(
-    (a, b) => b.n - a.n || rank(a) - rank(b) || b.start - a.start,
+    (a, b) =>
+      b.n - a.n ||
+      (a.calibration ? 1 : a.replay ? 2 : 0) -
+        (b.calibration ? 1 : b.replay ? 2 : 0) ||
+      a.start - b.start ||
+      methods.indexOf(a.method) - methods.indexOf(b.method),
+  )
+}
+const labels = {
+  "Visual score thresholds": "Did every visual score reach 3 out of 4?",
+  "Visual review": "Score the hook, subject, composition and pacing",
+  "Story review": "Review facts, story and visual direction",
+  "Story assessment": "Review facts, story and visual direction",
+  "Visual assessment": "Score the hook, subject, composition and pacing",
+  "Story verifier · includes agent": "Validate the script and its review",
+  "Voice, timing and levels": "Check the narrator, pacing and volume",
+  "Picture and sound": "Check video playback and audio quality",
+  "Voice and scene binding": "Do the voice and scene count match the script?",
+  "Pronunciation and spoken text":
+    "Check approved pronunciations and spoken lines",
+  "PCM, clipping and silence": "Check voice clips for distortion or silence",
+  "Narration pacing": "Does the narration fit the video?",
+  "Native pronunciation records": "Are all declared names approved for speech?",
+  "Names found by reviewer": "Did the reviewer find any undeclared names?",
+  "Scene plan, spoken text and pacing":
+    "Check scene count, dialogue and pacing",
+  "Decode picture and sound": "Can every video frame and audio sample play?",
+  "Match story and narration hashes":
+    "Does this cut use the verified script and audio?",
+  "Codec, dimensions and frame rate": "Check video format, size and frame rate",
+  "Duration and frame diversity": "Check video length and movement",
+  "Audio duration": "Does audio length match the video?",
+  "Soundtrack level": "Is the soundtrack volume in range?",
+  "Opening comparison": "Compare the first six seconds of both cuts",
+  "Owner decision": "Approve, reject or request changes",
+  "Model startup": "Load the local model",
+  Hook: "Does the opening score at least 3/4?",
+  Specificity: "Does subject detail score at least 3/4?",
+  Progression: "Does visual progression score at least 3/4?",
+  Composition: "Does composition score at least 3/4?",
+}
+const checkName = (r) =>
+  r.questions
+    ? r.name + " · " + r.questions.length + " questions"
+    : r.question || labels[r.name] || r.name
+const series = {
+  script: "#7163c8",
+  voice: "#199787",
+  render: "#4577d6",
+  "visual-review": "#dd8538",
+  other: "#a5afc0",
+}
+function DurationChart({ attempts, total, num, onPick }) {
+  const longest = Math.max(1, ...attempts.map(total))
+  const unit =
+    [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800].find(
+      (x) => x * 4 >= longest,
+    ) ?? Math.ceil(longest / 4)
+  const ceiling = Math.ceil(longest / unit) * unit
+  const ticks = Array.from({ length: ceiling / unit + 1 }, (_, i) => i * unit)
+  const legend = { ...names, other: "Overhead" }
+  return (
+    <>
+      <div className="legend">
+        {Object.entries(series).map(([k, color]) => (
+          <span key={k}>
+            <i style={{ background: color }} />
+            {legend[k]}
+          </span>
+        ))}
+      </div>
+      <div className="bars">
+        {ticks.map((t) => (
+          <div
+            key={t}
+            className="tick"
+            style={{ bottom: (100 * t) / ceiling + "%" }}
+          >
+            <span>{clock(t)}</span>
+          </div>
+        ))}
+        {attempts.map((a) => {
+          const duration = total(a)
+          const widths = { other: duration }
+          for (const s of a.stages) {
+            const key = Object.hasOwn(names, s.name) ? s.name : "other"
+            const length = Math.min(
+              widths.other,
+              Math.max(0, (s.end ?? a.end ?? a.start + duration) - s.start),
+            )
+            widths.other -= length
+            widths[key] = (widths[key] || 0) + length
+          }
+          const parts = Object.keys(series).filter((k) => widths[k] > 0)
+          const label = [
+            "#" + a.iteration + " · " + a.status + " · " + shortTime(duration),
+            ...parts.map((k) => legend[k] + " " + shortTime(widths[k])),
+          ].join("\n")
+          return (
+            <button
+              key={a.start}
+              title={label}
+              aria-label={label}
+              aria-pressed={num === a.iteration}
+              onClick={() => onPick(a.iteration)}
+            >
+              {parts.map((k) => (
+                <i
+                  key={k}
+                  data-state={a.status}
+                  data-stage={k}
+                  style={{
+                    height: (100 * widths[k]) / ceiling + "%",
+                    background: series[k],
+                  }}
+                />
+              ))}
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+function Batch({ r }) {
+  const [trial, setTrial] = useState({})
+  return (
+    <section className="batch">
+      <small>
+        Probability of yes · {r.questions.length} questions in one call
+      </small>
+      {r.questions.map((q) => {
+        const threshold = trial[q.key] ?? q.threshold
+        const flagged =
+          threshold != null &&
+          (q.minimum ? q.probability < threshold : q.probability >= threshold)
+        return (
+          <div key={q.key}>
+            <header>
+              <b>{q.question}</b>
+              <strong>{(100 * q.probability).toFixed(2)}%</strong>
+            </header>
+            <div className="prob">
+              <div style={{ width: q.probability * 100 + "%" }} />
+              {threshold != null && (
+                <i style={{ left: threshold * 100 + "%" }} />
+              )}
+            </div>
+            <details>
+              <summary>
+                {q.threshold == null
+                  ? "Advisory"
+                  : (q.minimum ? "Minimum " : "Flag at ") +
+                    (q.threshold * 100).toFixed(1) +
+                    "%"}{" "}
+                · Preview threshold
+              </summary>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step=".001"
+                aria-label={q.question}
+                value={threshold ?? 0.5}
+                onChange={(e) =>
+                  setTrial({ ...trial, [q.key]: Number(e.target.value) })
+                }
+              />
+              <small>
+                {q.minimum ? "Flag below " : "Flag at or above "}
+                {((threshold ?? 0.5) * 100).toFixed(1)}% ·{" "}
+                {(
+                  threshold == null
+                    ? q.minimum
+                      ? q.probability < 0.5
+                      : q.probability >= 0.5
+                    : flagged
+                )
+                  ? "Would stop"
+                  : "Would continue"}
+              </small>
+            </details>
+          </div>
+        )
+      })}
+      {r.sample && <p>{r.sample}</p>}
+    </section>
   )
 }
 function Reading({ row: r, wall }) {
@@ -287,7 +465,10 @@ function Reading({ row: r, wall }) {
         </small>
         <Verdict value={r.status} />
       </header>
-      <h2>{r.name}</h2>
+      <h2>{checkName(r)}</h2>
+      {r.name === "Visual score thresholds" && (
+        <p>Code applies the cutoff after the agent scores the frames.</p>
+      )}
       {!human && !agent && (
         <small>
           Runtime ·{" "}
@@ -295,7 +476,10 @@ function Reading({ row: r, wall }) {
         </small>
       )}
       {r.replay && (
-        <small>Local recheck · separate from the original run</small>
+        <small>
+          {r.calibration ? "Offline calibration" : "Local recheck"} · separate
+          from the original run
+        </small>
       )}
       {r.model && <p>{r.model}</p>}
       <dl>
@@ -306,9 +490,9 @@ function Reading({ row: r, wall }) {
           </div>
         ))}
       </dl>
+      {r.questions && <Batch key={r.id} r={r} />}
       {r.question && (
         <>
-          <b>{r.question}</b>
           <p>“{r.sample}”</p>
           <small>
             D1 probability of yes · {(100 * r.probability).toFixed(1)}%
@@ -349,12 +533,13 @@ function Explorer({ attempts, decisions, revisions, wall, total }) {
   const row =
     list.find((r) => r.id === item) ||
     list.find((r) => r.status === "running") ||
+    (method === "D1" && list.find((r) => r.questions)) ||
     list.find(
       (r) =>
         r.n === (num || attempts.length) && r.status === "failed" && !r.replay,
     ) ||
     list[0]
-  const longest = Math.max(1, ...attempts.map(total))
+
   const chosen = attempts[num - 1]
   return (
     <section className="explorer">
@@ -384,32 +569,16 @@ function Explorer({ attempts, decisions, revisions, wall, total }) {
             ))}
           </select>
         </header>
-        <div className="bars">
-          {attempts.map((a) => {
-            const label =
-              "#" + a.iteration + " · " + a.status + " · " + shortTime(total(a))
-            return (
-              <button
-                key={a.iteration}
-                title={label}
-                aria-label={label}
-                aria-pressed={num === a.iteration}
-                onClick={() => {
-                  choose(num === a.iteration ? 0 : a.iteration)
-                  filter("All")
-                  select(null)
-                }}
-              >
-                <i
-                  data-state={a.status}
-                  style={{
-                    height: Math.max(7, (100 * total(a)) / longest) + "%",
-                  }}
-                />
-              </button>
-            )
-          })}
-        </div>
+        <DurationChart
+          attempts={attempts}
+          total={total}
+          num={num}
+          onPick={(n) => {
+            choose(n === num ? 0 : n)
+            filter("All")
+            select(null)
+          }}
+        />
         <div className="groups">
           {[...new Set(attempts.map((a) => a.revision))].map((n) => (
             <span
@@ -456,11 +625,13 @@ function Explorer({ attempts, decisions, revisions, wall, total }) {
           }}
         >
           {["All", ...methods].map((m) => (
-            <ToggleGroupItem key={m} value={m}>
+            <ToggleGroupItem key={m} value={m} data-method={m}>
               {m}
               {m !== "All" && (
                 <span>
-                  {subset.filter((r) => r.method === m && !r.setup).length}
+                  {subset
+                    .filter((r) => r.method === m && !r.setup)
+                    .reduce((n, r) => n + (r.questions?.length ?? 1), 0)}
                 </span>
               )}
             </ToggleGroupItem>
@@ -469,30 +640,44 @@ function Explorer({ attempts, decisions, revisions, wall, total }) {
       </header>
       <div className="workbench">
         <div className="rows" key={method + num}>
-          {list.map((r) => (
-            <button
-              key={r.id}
-              aria-pressed={r === row}
-              onClick={() => select(r.id)}
-            >
-              <small>#{r.n}</small>
-              <span>
-                <b>{r.name}</b>
-                <small>
-                  {r.method} · {r.stepLabel}
-                  {r.replay ? " · Recheck" : ""}
-                </small>
-              </span>
-              <Verdict value={r.status} />
-              <code>
-                {r.method === "Human" ? "Wait " : ""}
-                {shortTime(
-                  r.status === "running"
-                    ? Math.max(0, wall - r.start)
-                    : r.seconds,
-                )}
-              </code>
-            </button>
+          {list.map((r, index) => (
+            <React.Fragment key={r.id}>
+              {(index === 0 ||
+                list[index - 1].n !== r.n ||
+                list[index - 1].calibration !== r.calibration ||
+                !!list[index - 1].replay !== !!r.replay) && (
+                <div className="sequence">
+                  #{r.n} ·{" "}
+                  {r.calibration
+                    ? "D1 calibration"
+                    : r.replay
+                      ? "Earlier diagnostic replay"
+                      : "Original execution"}{" "}
+                  · {stamp(r.start)} IST
+                </div>
+              )}
+              <button
+                key={r.id}
+                aria-pressed={r === row}
+                onClick={() => select(r.id)}
+              >
+                <span>
+                  <b>{checkName(r)}</b>
+                  <small className="method" data-method={r.method}>
+                    {r.method}
+                  </small>
+                </span>
+                <Verdict value={r.status} />
+                <code>
+                  {r.method === "Human" ? "Wait " : ""}
+                  {shortTime(
+                    r.status === "running"
+                      ? Math.max(0, wall - r.start)
+                      : r.seconds,
+                  )}
+                </code>
+              </button>
+            </React.Fragment>
           ))}
         </div>
         <Reading row={row} wall={wall} />

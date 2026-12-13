@@ -81,6 +81,8 @@ def judge(request, frames, rubric=RUBRIC):
 if __name__ == "__main__":
     request = json.loads(Path("input.json").read_text())
     frames = list(samples(request))
+    from observations import screen
+    screen(next(data for t,data in frames if t==.75),frame=True)
     report = dict(video=fingerprint("final.mp4"), times=[t for t,_ in frames],
                   criteria=judge(request,frames))
     Path("visual.json").write_text(json.dumps(report, indent=2))
