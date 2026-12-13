@@ -200,3 +200,17 @@ or composition stores a fingerprint at the cited time for future attempts.
 An operator can include storyboard studies in a revision's previews.jsonl.
 Each row contains start, ready, evidence and checks from a separate preview
 journal. Preview time and results stay out of runner iteration counts.
+
+A repeated visual miss also pauses console retries early. Three consecutive
+completed attempts in the current window with the same failed criterion,
+score and minimum require analysis. This provisional threshold does not
+relax the visual rubric. A strategy change can be recorded with the same
+command using the last iteration of the early stop.
+
+For a cheaper check of a changed renderer, use the configured local D1 and
+private video profile with
+`create-video/.venv/bin/python console/study.py REVISION_RUN`. This costs
+Modal compute and one agent call if local checks succeed. It validates
+the existing script and speech digests and renders only selected frames.
+The preview journal is separate from the verification and decision journals.
+A successful study still requires a full encode and independent MP4 review.

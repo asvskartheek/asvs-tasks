@@ -989,6 +989,8 @@ function Analysis({ cycles, revisions }) {
   const previews = revisions.flatMap((r) => r.previews || [])
   if (!cycles.length && !previews.length) return null
   const pending = cycles.find((c) => !c.review)
+  const plateau = cycles.find((c) => c.plateau)
+  const next = (cycles.filter((c) => !c.plateau).at(-1)?.last || 0) + 10
   const topic = (key) =>
     key
       .split(" · ")
@@ -998,10 +1000,17 @@ function Analysis({ cycles, revisions }) {
     <details className="analysis learning" open={!!pending}>
       <summary>
         Iteration reviews ·{" "}
-        {pending
-          ? "Analysis due at #" + pending.last
-          : "Next at #" + ((cycles.at(-1)?.last || 0) + 10)}
+        {pending ? "Analysis due at #" + pending.last : "Next at #" + next}
       </summary>
+      {plateau && (
+        <p>
+          <b>
+            {plateau.plateau[0][0]} stayed at {plateau.plateau[0][1]}/4 for{" "}
+            {plateau.last - plateau.first + 1} runs
+          </b>{" "}
+          · Minimum {plateau.plateau[0][2]}/4
+        </p>
+      )}
       {!!previews.length && (
         <details>
           <summary>Storyboard previews · {previews.length}</summary>
@@ -1035,7 +1044,8 @@ function Analysis({ cycles, revisions }) {
               ? topic(c.causes[0][0]) +
                 " failed in " +
                 c.causes[0][1] +
-                " of 10"
+                " of " +
+                (c.last - c.first + 1)
               : c.verified + " verified"}
           </summary>
           {c.review ? (

@@ -306,3 +306,42 @@ class Observations(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code.*moving stone"):
             check_layout(dict(base, center=522, radius=324, lift=690))
         check_layout(dict(base, center=553, radius=282, lift=169))
+
+    def test_storyboard_study_cannot_approve_or_proceed_with_stale_inputs(self):
+        from console import study
+        from unittest.mock import Mock
+        from hashlib import sha256
+        from weights import STORY
+
+        run = self.root / "task" / "runs" / "sample"
+        run.mkdir(parents=True)
+        (run / "story.json").write_text(json.dumps(STORY))
+        (run / "speech.zip").write_bytes(b"voice")
+        state = {
+            step: dict(sha256=sha256((run / file).read_bytes()).hexdigest())
+            for step, file in (("script", "story.json"), ("voice", "speech.zip"))
+        }
+        (run / "state.json").write_text(json.dumps(state))
+        produce = Mock(side_effect=lambda samples: {key: b"frame" for key in samples})
+        scores = {
+            k: dict(score=3, at=0, evidence="Detailed review evidence")
+            for k in study.FLOORS
+        }
+        with (
+            patch.dict(os.environ),
+            patch.object(study, "screen") as local,
+            patch.object(study, "judge", return_value=scores) as judge,
+        ):
+            study.preview(run, produce)
+            local.assert_called_once()
+            judge.assert_called_once()
+            self.assertFalse((run / "decisions.jsonl").exists())
+            self.assertFalse((run / "visual.json").exists())
+            self.assertTrue(lines(self.root / "previews.jsonl")[-1]["ready"])
+            (run / "speech.zip").write_bytes(b"edited")
+            with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code"):
+                study.preview(run, produce)
+            produce.assert_called_once()
+            local.assert_called_once()
+            judge.assert_called_once()
+            self.assertFalse(lines(self.root / "previews.jsonl")[-1]["ready"])

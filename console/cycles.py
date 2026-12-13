@@ -110,6 +110,35 @@ def overview(root, attempts):
         report = window(batch)
         report["review"] = decisions.get(report["id"])
         result.append(report)
+    # Keep ten-run windows aligned. A run of unchanged failing scores
+    # also warrants a strategy decision between those scheduled windows.
+    tail = attempts[len(result) * 10 :]
+    if len(tail) >= 3 and all("end" in r for r in tail):
+        same = None
+        for n, a in enumerate(reversed(tail), 1):
+            failed = {
+                (score["name"], score["score"], score["minimum"])
+                for stage in a["stages"]
+                for row in stage.get("observations", [])
+                for score in row.get("scores", [])
+                if score["status"] == "failed"
+            }
+            same = failed if same is None else same & failed
+            if not same:
+                break
+            if n >= 3:
+                report = window(tail[-n:])
+                report["plateau"] = sorted(same)
+                report["id"] = hashlib.sha256(
+                    json.dumps([report["id"], report["plateau"]]).encode()
+                ).hexdigest()
+                report["review"] = decisions.get(report["id"])
+                if n == 3:
+                    result.append(report)
+                else:
+                    result[-1] = report
+                if report["review"]:
+                    break
     return result
 
 

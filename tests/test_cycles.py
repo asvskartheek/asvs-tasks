@@ -46,3 +46,30 @@ class Analysis(unittest.TestCase):
             history[0]["stages"][0]["reason"] = "different failure"
             with self.assertRaisesRegex(ValueError, "1–10"):
                 require_analysis(overview(root, history))
+
+    def test_flat_ratings_stop_before_ten(self):
+        with tempfile.TemporaryDirectory() as folder:
+            score = dict(name="Composition", score=2, minimum=3, status="failed")
+            stage = dict(
+                name="visual-review",
+                start=0,
+                end=1,
+                status="failed",
+                observations=[dict(method="Agent", scores=[score])],
+            )
+            attempts = [
+                dict(
+                    iteration=n + 1,
+                    start=n,
+                    end=n + 1,
+                    status="Reworked",
+                    stages=[stage],
+                )
+                for n in range(3)
+            ]
+            root = Path(folder)
+            self.assertEqual(overview(root, attempts[:2]), [])
+            with self.assertRaisesRegex(ValueError, "1–3"):
+                require_analysis(overview(root, attempts))
+            attempts[-1]["stages"] = []
+            self.assertFalse(overview(root, attempts))
