@@ -37,6 +37,26 @@ class PortableTask(unittest.TestCase):
         (self.path/"check_counts.py").write_text("raise SystemExit(1)")
         self.assertEqual(self.run_task(3)["events"][0]["status"],"check_failed")
 
+    def test_retry_with_rejected_draft_and_feedback(self):
+        spec = self.path/"task.yaml"
+        spec.write_text(spec.read_text().replace("attempts: 1", "attempts: 2").replace(
+            "    worker:", "    revise_json: true\n    worker:"))
+        source = self.path/"count.py"
+        source.write_text("""
+import os
+from pathlib import Path
+draft = Path("previous.json")
+if not draft.exists():
+    Path("counts.json").write_text('{"words":2,"lines":0}')
+else:
+    assert draft.read_text() == '{"words":2,"lines":0}'
+    assert "Expected" in os.environ["TASK_FEEDBACK"]
+    Path("counts.json").write_text('{"words":3,"lines":2}')
+""")
+        result = self.run_task()
+        self.assertEqual([e["status"] for e in result["events"]], ["failed","passed"])
+        self.assertFalse(list(self.path.rglob("previous.json")))
+
     def test_estimate(self):
         def estimate():
             data = subprocess.check_output([sys.executable, "-I", "runtime.py", "estimate", "example.json"], cwd=self.path)

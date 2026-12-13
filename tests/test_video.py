@@ -36,7 +36,7 @@ class Video(unittest.TestCase):
         for fmt in ["reel","youtube"]:
             for length in [18,"2min","1:30","90 seconds","1m30s"]:
                 plan = self.cli("estimate",0,dict(self.request,format=fmt,length=length))
-                self.assertEqual([s["step"] for s in plan["forecast"]["steps"]],["script","voice","render"])
+                self.assertEqual([s["step"] for s in plan["forecast"]["steps"]],["script","voice","render","visual-review"])
         self.assertFalse((self.root/"runs").exists())
 
     def test_wrong_inputs(self):

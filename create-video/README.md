@@ -10,12 +10,13 @@ format: reel
 
 Use `reel` for 720×1280 (9:16) or `youtube` for 1280×720 (16:9).
 Both accept 10–180 whole seconds, including `90`, `90s`, `1m30s`, `"1:30"` and `2min`.
-The result is an English MP4 with original diagrams, narration and timed caption groups.
+The result is an English MP4 with animated illustrations, narration and timed caption groups.
 Publication is a separate human decision.
 
-## Run from the unpacked ZIP
+## Run from the repository
 
 ```sh
+cd create-video
 sh task onboard
 sh task estimate request.yaml
 sh task run request.yaml
@@ -48,8 +49,11 @@ its absolute path. Replace the placeholders and use your own authorized referenc
 }
 ```
 
-The agent reads a prompt on stdin and returns one JSON object on stdout, directly or as a JSON string in `result`.
-Only use trusted providers. The writing and review agent and the Modal jobs receive the private instructions.
+The writer reads a prompt on stdin and returns one JSON object on stdout, directly or as a JSON string in `result`.
+The visual reviewer uses the same executable with Claude-compatible stream-json input and output.
+For a different writing backend, set `vision_agent` to a separate signed-in vision command array.
+It must accept inline JPEG images and return a result event with JSON text. Use a fresh session
+with tools disabled. A missing or failed reviewer blocks handoff. Only use trusted providers. The writing and review agent and the Modal jobs receive the private instructions. The vision agent also receives sampled frames.
 Keep profiles, voice files and run directories out of shared packages. Onboarding probes local setup.
 Remote login, model access and reference bytes are verified during use.
 
@@ -63,12 +67,18 @@ The checker requires records for flagged names. It cannot authenticate a source 
 
 1. The runner validates all three fields before generation.
 2. Code checks scene count, pacing and drawing bounds. A fresh agent call reviews topic fit,
-   claims, story and illustrations. A rejected draft gets one retry with feedback.
-   The review is a judgment, not independent source research.
+   claims, story and illustrations. A rejected draft gets one retry with the previous draft and check feedback.
+   The review is a judgment. Verify factual sources separately.
 3. Modal checks the pinned reference before Pocket TTS runs. The verifier checks script identity,
    speech text, scene coverage, levels and timing before rendering.
 4. Modal renders and mixes the MP4. A single-threaded local decode checks stream formats,
    dimensions, 24 fps, frame count, diagram motion, audio duration, loudness and upstream hashes.
+
+5. A fresh vision agent reviews 13 decoded frames including the opening, intermediate shots and payoff.
+   Each of the opening hook, topic specificity, composition and visual progression must score at least
+   3/4. A generic but competent execution scores 2. Each rating needs timestamped evidence.
+   The verifier binds the report to the exact video digest. A passing run includes `outputs.visual-review`.
+   Sampling can miss brief defects. The person reviewing the film still makes the publication decision.
 
 A blocked result names the failing step. Inspect its events, correct the cause and rerun.
 Verified intermediate files can be reused. A changed verifier rechecks its cached file.

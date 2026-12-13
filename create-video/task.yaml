@@ -17,6 +17,7 @@ steps:
     verify: story_check.py
     checks: [topic, pacing, spoken-text, visual-plan, agent-review, native-pronunciation]
     attempts: 2
+    revise_json: true
     estimate_s: 100
     timeout: 420
   - id: voice
@@ -35,3 +36,11 @@ steps:
     checks: [codec, requested-aspect, length, frame-count, motion, audio-track, loudness, story-binding]
     estimate_s: 245
     timeout: 700
+  - id: visual-review
+    needs: [render]
+    worker: visual_review.py
+    output: visual.json
+    verify: visual_check.py
+    checks: [render-digest, hook, specificity, composition, progression]
+    estimate_s: 45
+    timeout: 180

@@ -48,10 +48,7 @@ def encode(story, speech, stamp):
     if pos != length*24000:
         raise RuntimeError("Timeline does not match the requested duration")
 
-    colors=dict(gold="#FFD064",mint="#71ECC5",coral="#FF8569",white="#FFF8E6",blue="#75B3FF",dark="#06181F")
-    paper,ink,accent=colors["white"],"#0D3039",colors["gold"]
     path="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-    header=ImageFont.truetype(path,24)
     def fit(text,size,width):
         while size>15:
             font=ImageFont.truetype(path,size)
@@ -59,23 +56,34 @@ def encode(story, speech, stamp):
                 return font
             size-=2
         raise ValueError("Text would overflow")
-    def diagram(scene):
-        im=Image.new("RGB",(600,500),ink)
-        d=ImageDraw.Draw(im)
-        for typ,col,*coords in scene["art"]:
-            c=colors[col]
-            if typ=="circle":
+    def stage_scale(scene):
+        # Both endpoints bound the whole tween. Leave a clear band above the captions.
+        bottom = 1
+        for kind, _, *poses in scene["art"]:
+            for xy in poses:
+                extent = xy[1]+xy[2] if kind == "circle" else max(xy[1::2])
+                bottom = max(bottom, extent)
+        return min(1.0, h * .78 / (bottom * 2))
+
+    def paint(scene, t, scale):
+        im = Image.new("RGB", (w,h), scene["background"])
+        d = ImageDraw.Draw(im)
+        for kind, color, *poses in scene["art"]:
+            coords = []
+            for j, (a,b) in enumerate(zip(poses[0], poses[-1])):
+                offset = (1-scale)*w/2 if j % 2 == 0 and not (kind == "circle" and j == 2) else 0
+                coords.append(round(2*scale*(a+(b-a)*t)+offset))
+            if kind == "circle":
                 x,y,r=coords
-                d.ellipse((x-r,y-r,x+r,y+r),fill=c)
-            if typ=="line":
-                d.line(coords,fill=c,width=6)
-            if typ=="triangle":
-                d.polygon(coords,fill=c)
-            if typ=="rect":
-                d.rounded_rectangle(coords,radius=6,fill=c)
-        if max(im.convert("L").histogram())>600*500*.995:
-            raise ValueError("Blank illustration")
+                d.ellipse((x-r,y-r,x+r,y+r),fill=color)
+            elif kind == "rect":
+                d.rectangle(coords,fill=color)
+            elif kind == "polygon":
+                d.polygon(coords,fill=color)
+            elif kind == "line":
+                d.line(coords,fill=color,width=5)
         return im
+
     cmd=["ffmpeg","-v","error","-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}",
          "-framerate",str(rate),"-i","-","-i","/tmp/narration.wav","-map_metadata","-1",
          "-metadata","comment="+stamp,"-c:v","libx264","-threads","2","-preset","veryfast",
@@ -86,40 +94,22 @@ def encode(story, speech, stamp):
         for i,scene in enumerate(scenes):
             start,duration=timeline[i]
             end=timeline[i+1][0] if i+1<len(timeline) else length
-            art=diagram(scene)
-            center=(360,590) if portrait else (918,355)
-            tx,ty=(60,185) if portrait else (64,225)
-            title=scene["heading"]
-            rows=[title]
-            if len(title)>16 and " " in title:
-                k=min((i for i,x in enumerate(title) if x==" "),key=lambda v:abs(v-len(title)/2))
-                rows=[title[:k],title[k+1:]]
+            scale=stage_scale(scene)
             words=scene["line"].split()
             chunks=[]
             for j in range(0,len(words),3):
                 caption=" ".join(words[j:j+3])
                 chunks.append((caption,fit(caption,50 if portrait else 42,592 if portrait else 505)))
-            heading=fit(max(rows,key=len),62 if portrait else 56,590 if portrait else 490)
-            if any(heading.getlength(r)>(590 if portrait else 490) for r in rows):
-                heading=fit(max(rows,key=heading.getlength),56,490)
-            background=Image.new("RGB",(w,h),ink)
-            d=ImageDraw.Draw(background)
-            d.text((tx,ty-68),f"{i+1:02d}   /   {len(scenes):02d}",font=header,fill=colors["mint"])
-            for k,row in enumerate(rows):
-                d.text((tx,ty+k*70),row,font=heading,fill=paper,anchor="lt")
             for frame in range(round(start*rate),round(end*rate)):
                 t=max(0,frame/rate-start)
                 progress=min(1,t/(end-start))
-                size=0.89+0.11*(1-(1-progress)**3)
-                img=background.copy()
-                art_now=art.resize((round(600*size),round(500*size)),Image.Resampling.BILINEAR)
-                img.paste(art_now,(center[0]-art_now.width//2,center[1]-art_now.height//2))
+                # Move individual layers in scene coordinates, keeping the camera fixed.
+                img=paint(scene, progress*progress*(3-2*progress), scale)
                 d=ImageDraw.Draw(img)
                 idx=min(len(chunks)-1,int(t/duration*len(words))//3)
                 label,font=chunks[idx]
-                d.text((360,985) if portrait else (64,470),label,font=font,fill=accent,anchor="mm" if portrait else "lm")
-                d.rectangle((tx,h-80,w-tx,h-74),fill="#33545A")
-                d.rectangle((tx,h-80,tx+(w-2*tx)*frame/(rate*length),h-74),fill=accent)
+                d.text((w//2,round(h*.84)),label,font=font,fill="white",
+                       anchor="mm",stroke_width=4,stroke_fill="#121212")
                 encoder.stdin.write(img.tobytes())
         encoder.stdin.close()
         if encoder.wait():

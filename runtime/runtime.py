@@ -18,7 +18,8 @@ import time
 
 import yaml
 
-BASE = Path(__file__).resolve().parent
+RUNNER = Path(__file__).resolve()
+BASE = Path(os.environ.get("ASVS_TASK_DIR", RUNNER.parent)).resolve()
 START = time.monotonic()
 PROFILE = None
 EXTRA = []
@@ -159,7 +160,7 @@ def signature(step, common, deps):
 def forecast(spec, obj, root, limit):
     state_path = root / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
-    common = [spec["version"], digest(BASE / "runtime.py"), digest(BASE / "requirements.txt"), obj, EXTRA]
+    common = [spec["version"], digest(RUNNER), digest(BASE / "requirements.txt"), obj, EXTRA]
     ready, steps = {}, []
     for step in spec["steps"]:
         key = step["id"]
@@ -199,7 +200,7 @@ def execute(spec, obj, root, limit, plan):
     state_path = root / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     outputs, events = {}, []
-    common = [spec["version"], digest(BASE / "runtime.py"), digest(BASE / "requirements.txt"), obj, EXTRA]
+    common = [spec["version"], digest(RUNNER), digest(BASE / "requirements.txt"), obj, EXTRA]
 
     def emit(**event):
         events.append(event)
@@ -255,6 +256,7 @@ def execute(spec, obj, root, limit, plan):
             completed(index, step_start)
             continue
         feedback = ""
+        draft = None
         for attempt in range(1, step.get("attempts", spec["budget"]["attempts"])+1):
             before, usage = time.monotonic(), cpu()
             row = dict(step=key, attempt=attempt)
@@ -266,6 +268,8 @@ def execute(spec, obj, root, limit, plan):
                         shutil.copyfile(dep, work / dep.name)
                     inputs = [work / n for n in ["input.json"] + [p.name for p in deps]]
                     original = list(map(digest, inputs))
+                    if draft is not None:
+                        (work / "previous.json").write_bytes(draft)
                     invoke(step["worker"], work, step_deadline, feedback)
                     candidate = work / out.name
                     if not candidate.is_file() or candidate.is_symlink() or not candidate.stat().st_size:
@@ -273,6 +277,8 @@ def execute(spec, obj, root, limit, plan):
                     if original != list(map(digest, inputs)):
                         raise RuntimeError("worker changed inputs")
                     fingerprint = digest(candidate)
+                    if step.get("revise_json") and candidate.stat().st_size <= 65536:
+                        draft = candidate.read_bytes()
                     evidence = invoke(step["verify"], work, step_deadline)
                     if digest(candidate) != fingerprint or time.monotonic() >= step_deadline:
                         raise RuntimeError("output changed or expired during verification")
@@ -311,7 +317,7 @@ def main():
         else:
             evidence = None
         return dict(status="ready", contract=spec, probe=evidence)
-    require(args.request, "request JSON required")
+    require(args.request, "request YAML or JSON required")
     request = Path(args.request)
     obj = (yaml.safe_load if request.suffix.lower() in (".yaml", ".yml") else json.loads)(request.read_text())
     validate(spec["inputs"], obj)
