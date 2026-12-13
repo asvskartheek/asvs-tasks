@@ -1788,7 +1788,16 @@ function Definition({ policies, taskType, instanceKey, task, board, rows }) {
 }
 
 function Inbox({ inbox, session, instanceKey, task, wall }) {
-  const [draft, set] = useState("")
+  const saved = "feedback:" + instanceKey
+  const [draft, setDraft] = useState(() => sessionStorage.getItem(saved) || "")
+  function set(value) {
+    sessionStorage.setItem(saved, value)
+    setDraft(value)
+  }
+  const [target, bind] = useState(
+    () => sessionStorage.getItem(saved + ":token") || inbox?.token,
+  )
+  const changed = Boolean(draft && target !== inbox?.token)
   const [at, mark] = useState(null)
   const [busy, lock] = useState(false)
   const [status, show] = useState("")
@@ -1815,6 +1824,7 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
       if (!r.ok) throw Error(result.error)
       show(result.status)
       renew(crypto.randomUUID())
+      sessionStorage.removeItem(saved + ":token")
       set("")
       mark(null)
       await sync()
@@ -1867,7 +1877,13 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
               maxLength={2400}
               value={draft}
               placeholder="What should change?"
-              onChange={(e) => set(e.target.value)}
+              onChange={(e) => {
+                if (!draft) {
+                  bind(inbox.token)
+                  sessionStorage.setItem(saved + ":token", inbox.token)
+                }
+                set(e.target.value)
+              }}
             />
             <div>
               {inbox.media && (
@@ -1881,10 +1897,21 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
                   {at == null ? "Mark time" : clock(at) + " ×"}
                 </button>
               )}
-              <button type="submit" disabled={busy || !draft.trim()}>
+              <button type="submit" disabled={busy || !draft.trim() || changed}>
                 {busy ? "Sending…" : "Send to task session"}
               </button>
             </div>
+            {changed && (
+              <button
+                type="button"
+                onClick={() => {
+                  bind(inbox.token)
+                  sessionStorage.setItem(saved + ":token", inbox.token)
+                }}
+              >
+                Use draft on current version
+              </button>
+            )}
             <output>{status}</output>
           </form>
         </div>

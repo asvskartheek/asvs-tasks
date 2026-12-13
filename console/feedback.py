@@ -6,19 +6,36 @@ from functools import lru_cache
 
 
 @lru_cache(16)
-def digest(path, mtime, size):
+def digest(path, mtime, size, inode, changed):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def preview_path(spec):
+    if spec.get("outputs"):
+        candidates = [
+            p
+            for p in Path(spec["outputs"]).glob("*.mp4")
+            if p.is_file()
+            and not p.is_symlink()
+            and p.stat().st_size
+            and p.stat().st_mtime < time.time() - 3
+        ]
+        return max(candidates, key=lambda p: p.stat().st_mtime_ns, default=None)
+    return Path(spec["media"]) if spec.get("media") else None
+
+
 def media(spec):
-    if not spec.get("media"):
+    path = preview_path(spec)
+    if not path:
         return None
-    path = Path(spec["media"])
     if not path.is_file() or path.is_symlink() or path.suffix.lower() != ".mp4":
         return None
     st = path.stat()
-    return dict(hash=digest(path, st.st_mtime_ns, st.st_size), name=path.name)
+    return dict(
+        hash=digest(path, st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns),
+        name=path.name,
+    )
 
 
 def inbox(file, spec):

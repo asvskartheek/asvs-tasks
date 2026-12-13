@@ -621,10 +621,10 @@ def surfaces(summary, review=None):
 
 if __package__:
     from .monitor import registry
-    from .feedback import submit, media
+    from .feedback import submit, media, preview_path
 else:
     from monitor import registry
-    from feedback import submit, media
+    from feedback import submit, media, preview_path
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -679,8 +679,9 @@ class Handler(BaseHTTPRequestHandler):
             match = re.fullmatch(r"/preview/([a-z0-9_-]+)/([a-f0-9]{64})", self.path)
             if match:
                 spec = registry(self.server.monitor).get(match[1], {})
-                if (media(spec) or {}).get("hash") == match[2]:
-                    return self.preview(Path(spec["media"]))
+                path = preview_path(spec)
+                if path and (media({"media": str(path)}) or {}).get("hash") == match[2]:
+                    return self.preview(path)
             return self.send_error(404)
         if self.path.startswith(("/video/", "/cover/")):
             root, _ = family(root)
