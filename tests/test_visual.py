@@ -14,6 +14,7 @@ VIDEO = ROOT / "create-video"
 sys.path.insert(0, str(VIDEO))
 from visual_check import verify
 from story_check import validate
+from script import normalize_rectangles
 
 
 def report():
@@ -76,6 +77,18 @@ class Handoff(unittest.TestCase):
                 else:
                     self.assertEqual(result["events"][0]["status"],"reused")
                     self.assertIn("render",result["outputs"])
+
+    def test_reversed_corners_keep_the_same_geometry(self):
+        rect = ["rect","#ffffff",[50,60,10,20],[10,70,90,20]]
+        flat = ["rect","#ff0000",[5,20,5,10]]
+        scenes = [dict(art=[rect,flat])]
+        normalize_rectangles(scenes)
+        self.assertEqual(rect[2:], [[10,20,50,60],[10,20,90,70]])
+        self.assertEqual(flat[2], [5,10,5,20])
+        req = dict(format="reel",length=10,topic="How a door opens")
+        scene = dict(background="#336699",line="A door opens on its hinges.",art=[rect]*4+[flat])
+        with self.assertRaisesRegex(SystemExit,"Rectangle"):
+            validate(req,dict(req,scenes=[scene,scene]))
 
     def test_slide_rejected_before_voice(self):
         req = dict(format="reel",length=10,topic="How a door opens")
