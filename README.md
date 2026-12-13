@@ -17,6 +17,7 @@ Each top-level task directory contains a YAML contract, example request, Python 
 | Task | Input | Verified result |
 | --- | --- | --- |
 | [create-video](create-video/) | Topic, length and format | Narrated MP4, 9:16 reel or 16:9 YouTube |
+| [post-instagram](post-instagram/) | One finished portrait MP4 | Verified upload kit and agent-led Chrome publishing workflow |
 | [motion-study](motion-study/) | Seconds and palette | Silent 360×640 H.264 motion study |
 | [summarize](summarize/) | Text | Word and line counts |
 
