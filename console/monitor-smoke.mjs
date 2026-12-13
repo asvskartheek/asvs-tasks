@@ -62,6 +62,26 @@ try {
           ) || payload.rows.some((x) => x.name === "visual-review"),
         )
     }
+    if (payload.inbox?.media) {
+      await page.locator(".compose > summary").click()
+      const player = page.locator(".compose video")
+      await player.evaluate((v) => {
+        v.preload = "metadata"
+        v.load()
+      })
+      await page.waitForFunction(
+        () => document.querySelector(".compose video").duration > 1,
+        null,
+        { timeout: 5000 },
+      )
+      await player.evaluate((v) => (v.currentTime = 1))
+      await page.locator(".compose button[type=button]").first().click()
+      assert.match(await page.locator(".compose").innerText(), /0:01/)
+      await page
+        .getByLabel("Task feedback")
+        .fill("Draft in isolated test browser")
+      assert(await page.locator(".compose button[type=submit]").isEnabled())
+    }
     console.log(payload.title, payload.task?.state)
   }
   await page.setViewportSize({ width: 390, height: 844 })

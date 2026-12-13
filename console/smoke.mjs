@@ -35,14 +35,16 @@ try {
       )
     }
   }
-  const bar = page.getByRole("progressbar")
-  const value = Number(await bar.getAttribute("aria-valuenow"))
-  assert(value >= 0 && value <= 100)
-  const ledger = page.locator(".ledger summary")
-  assert.match(await ledger.innerText(), /Wait ·/)
+  if (!(await page.locator(".currentWork").count())) {
+    const bar = page.getByRole("progressbar")
+    const value = Number(await bar.getAttribute("aria-valuenow"))
+    assert(value >= 0 && value <= 100)
+    const ledger = page.locator(".ledger summary")
+    assert.match(await ledger.innerText(), /Wait ·/)
+  }
   const old = await page.locator(".elapsed").last().innerText()
   if (
-    !["Published", "Rejected"].includes(
+    !["Published", "Rejected", "Session ended"].includes(
       await page
         .locator("nav em, .portfolio a[aria-current] small")
         .first()
@@ -117,7 +119,10 @@ try {
     .locator('.checkhead [data-slot="toggle-group-item"]')
     .first()
     .click()
-  assert.equal(await page.locator(".lifecycle li").count(), 5)
+  assert.equal(
+    await page.locator(".lifecycle li").count(),
+    (await page.locator(".currentWork").count()) ? 0 : 5,
+  )
   if (
     (await page.locator("video").count()) &&
     (await page.getByText("Approve selected").count())
@@ -190,6 +195,7 @@ try {
     const replay = await browser.newPage()
     const frozen = attempt.end - step.boundary
     run.task.active -= frozen
+    delete run.task.recordedState
     run.task.state = "Creating"
     run.status = attempt.status = "running"
     delete attempt.end

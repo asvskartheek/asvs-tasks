@@ -235,11 +235,10 @@ the publishing path separately verifies the signed decision against the current 
 
 ## Monitor several sessions
 
-Start the read-only server with `python3 server.py ../runs/primary --monitor ../runs/sessions.json`.
+Start the monitor with `python3 server.py ../runs/primary --monitor ../runs/sessions.json`.
 The registry is a local allowlist. The first entry opens by default. A link such as
 `http://127.0.0.1:4817/#task=design` selects a task. The server reads the registry
-on every poll. It never starts revision workers, serves media or accepts decisions
-in monitor mode. The owning session retains all controls.
+on every poll. It does not accept publication decisions or run revision workers. Optional feedback routing and local previews are scoped to individual tasks.
 
 ```json
 {
@@ -294,3 +293,33 @@ After a failure, supply a `reason`, preserve the earlier checks and add a check 
 the failed step before starting again. The adapter validates producer-reported
 measurements against limits. It cannot independently verify their provenance.
 Older direct journal writers remain observable without enforcement.
+
+### Optional owner feedback
+
+Keep the registry in an ignored, private directory. A task can specify a local
+Codex thread UUID in `thread`, its matching local transcript path in `chat` and
+an epoch timestamp in `since`. Only link a dedicated task session. Its owner
+messages and visible assistant updates after that point are displayed on localhost.
+Never include the registry or journals in a shared commit. The active turn can
+supersede an older run. Its updates and timer appear above collapsed run history.
+A completed turn alone does not imply delivery or approval.
+
+Set `outputs` to a dedicated local export directory or `media` to one MP4.
+The monitor selects the newest MP4 older than three seconds and binds notes
+to its digest. Playback does not indicate approval. The feedback form submits
+only on an explicit click. It calls `codex queue --thread … --message … --resume`
+for the registered task. Queued means CLI acceptance only. A saved note with
+a failed or uncertain queue status may need reconciliation before resending.
+
+Each nonempty feedback line creates a finding in the per-thread feedback journal
+next to the registry. A linked chat message can be split into findings using
+the message ID as `note`. Journal records are one JSON object per line.
+
+- Finding fields are `type=finding`, `id`, `note`, `time` and `text`.
+- Verification fields are `type=verification`, matching finding `id`, `iterationStart`,
+  `hash`, `time`, `method`, boolean `passed` and nonempty `evidence`.
+- The owning session records verification. Check time must follow the finding
+  and iteration start. Previous checks do not transfer to a new cut.
+
+An open finding overrides Verified in the monitor. This is a display and evidence
+gate. It cannot prevent a separate producer from writing its own completion event.
