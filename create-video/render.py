@@ -485,7 +485,7 @@ def encode(story, speech, stamp,layout, selected=None):
             return im
         if shot in layout["macro"]:
             # Open brass pan with the actual objects filling the portrait.
-            base=746
+            base=746-(75*ease((t-.6)*3) if shot==14 else 86*ease((t-.54)*2.3))
             close_pan(base)
             if shot==14:
                 count=min(12,int(t*18))
@@ -496,13 +496,13 @@ def encode(story, speech, stamp,layout, selected=None):
                     if v: bead(x,y-813*(1-v),60,False)
                 if count==12:
                     oval((301,base-477,419,base-359),None,ivory,6)
-                label="13 ≠ 12" if count==12 else str(count)+" / 13"
+                label="13 ?"
             elif shot==15:
                 u=ease((t-.40)*2.65)
                 rock(360,base-131,8,1.94,.72)
                 rock(360,base-352,4,1.94,.72)
                 rock(360+470*u,base-508-165*sin(pi*u),1,1.94,.72+u)
-                label="13 − 1" if u<.95 else "12"
+                label="13 − 1"
             rim(base)
             d.rounded_rectangle((157,874,563,980),50,"#683217",gold,6)
             text(360,923,label,83,ivory)
@@ -553,20 +553,20 @@ def encode(story, speech, stamp,layout, selected=None):
             balance(tilt,[],phase,story.get("pairs",[[2,1],[2,1]])[1][1])
 
         elif shot==12:
-            im=midnight().copy()
-            d=ImageDraw.Draw(im)
-            line,oval,poly=d.line,d.ellipse,d.polygon
-            text(360,100,"13 − 8 = 5",96,gold)
-            for j,m in enumerate((4,2,1)):
-                x=169+380*(j%2)
-                y=406+375*(j//2)
-                chosen=shot>=layout["answer"] and m!=2
-                if chosen:
-                    oval((x-154,y-154,x+154,y+154),None,gold,7)
-                rock(x,y,m,2.05 if m==4 else 2.62,.68+.2*t)
-                oval((x-48,y-50,x+48,y+51),ink,gold if chosen else ivory,4)
-                text(x,y,m,75,gold if chosen else ivory)
-            text(550,777,"?",130,gold)
+            # Three equally lit choices in the rack and two open sockets.
+            text(360,106,"13 − 8 = 5",107,gold)
+            d.rounded_rectangle((59,207,337,965),115,"#071521","#c88649",9)
+            d.rounded_rectangle((73,221,323,951),101,None,"#ffe1a1",2)
+            for j,m in enumerate((1,2,4)):
+                x,y=198,341+j*236
+                rock(x,y,m,2.14,.67+.2*t)
+                oval((x-50,y-50,x+50,y+50),ink,gold,4)
+                text(x,y,m,78,ivory)
+            for y in (396,786):
+                for r,c in ((136,"#824425"),(128,gold),(119,"#582e26"),(104,ink)):
+                    oval((515-r,y-r,515+r,y+r),c)
+                text(515,y,"?",130,ivory)
+            text(515,585,"+",112,gold)
             return im
         elif shot==10:
             pass  # The overhead view is painted after the camera transforms.
@@ -605,25 +605,31 @@ def encode(story, speech, stamp,layout, selected=None):
                 text(360,661,"Banded chert",54,gold)
         elif shot==4:
             left,right=story["pairs"][0]
-            rock(345-42*ease(t),299,left,5.63,.69+.12*t)
-            rock(345+44*ease(t),779,right,4.43,.69+.12*t)
+            rock(337-72*ease(t),293,left,5.94,.69+.12*t)
+            rock(378+72*ease(t),762,right,4.71,.69+.12*t)
         elif shot in (15,16,17):
             load=1-ease((t-.42)*2.2) if shot==15 else 0 if shot==16 else ease((t-.07)*2.4)
             balance(-.27*load,sale["weights"] if load>.01 else sale["weights"][:-1],1)
             if shot==16:
                 text(360,135,"8 + 4 = 12",84,gold)
         elif shot==18:
-            # A new purchase. The kit converges into a single stack as the sum grows.
-            for j,m in enumerate((8,4,2,1)):
-                q=ease(5*t-j)
-                y1=[845,590,387,228][j]
-                xx=185*(1-q)+360*q
-                yy=(207+j*187)*(1-q)+y1*q
-                rock(xx,yy,m,(1.62+.54*q),.73)
-                text(xx,yy,m,59,ivory)
-            line((226,977,581,977),gold,6)
-            total=sum(m for j,m in enumerate((8,4,2,1)) if 5*t-j>.85)
-            if total:text(588,126,total,127,gold)
+            # Return along a horizontal path. The numeral travels with the stone.
+            d.rounded_rectangle((48,54,319,966),115,"#081621","#d08946",9)
+            d.rounded_rectangle((62,68,305,952),101,None,"#ffd488",3)
+            for j,m in enumerate((1,2,4,8)):
+                y=[187,379,592,812][j]
+                r=60*m**(1/3)
+                d.rounded_rectangle((183-r,y-r,183+r,y+r),21,"#030f17","#b1773d",4)
+                if m!=2: text(183,y,m,65,"#9a8063")
+            q=ease((t-.40)*2)
+            x=505-322*q
+            rock(x,379,2,3.04-1.39*q,.7+.41*(1-q))
+            oval((x-58,321,x+58,437),ink,gold,4)
+            text(x,379,2,86,ivory)
+            for j,m in enumerate((8,4,1)):
+                rock(511,[858,698,580][j],m,1.34,.74)
+            line((352,957,667,957),gold,7)
+            text(508,129,"13",133,gold)
         else:
             raise ValueError("Missing shot")
         if shot in (5,6):
@@ -732,7 +738,7 @@ def encode(story, speech, stamp,layout, selected=None):
                     # Split on spoken words. The highlighted word advances with the voice.
                     space=w-font.getlength(label)
                     left=round(space/2)
-                    if scene["shot"] in (2,3,4,9,10,11,12,13,18):
+                    if scene["shot"] in (2,3):
                         left=56 if scene["shot"] in (2,3,10,11,13) else round(space-56)
                     active=min(len(label.split())-1,max(0,int(t/duration*len(words))-idx*stride))
                     for part,word in enumerate(label.split()):

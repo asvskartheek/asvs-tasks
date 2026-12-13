@@ -235,3 +235,94 @@ def record(root, number, diagnosis, change, test):
 
 if __name__ == "__main__":
     record(Path(sys.argv[1]).resolve(), int(sys.argv[2]), *sys.argv[3:])
+
+
+def admit(root, action, record_args=None):
+    """Apply the same review windows to a portable CLI and nested revisions."""
+
+    def rows(path):
+        if path.exists():
+            for line in path.read_text().splitlines(True):
+                if line.endswith("\n"):
+                    yield json.loads(line)
+
+    chain = [root]
+    while (
+        len(root.parents) > 4
+        and root.parents[1].name == "task"
+        and root.parents[3].name == "revisions"
+    ):
+        root = root.parents[4]
+        chain.append(root)
+    attempts = []
+    for folder in reversed(chain):
+        records = {c["id"]: c for c in rows(folder / "checks.jsonl")}
+        for e in rows(folder / "live.jsonl"):
+            if e["status"] == "started":
+                attempts.append(
+                    dict(iteration=len(attempts) + 1, start=e["time"], stages=[])
+                )
+            elif "step" not in e:
+                attempts[-1].update(
+                    end=e["time"],
+                    status="Verified" if e["status"] == "passed" else e["status"],
+                )
+            elif e["status"] == "running":
+                attempts[-1]["stages"].append(
+                    dict(name=e["step"], start=e["time"], status="running")
+                )
+            elif e["status"] != "verifying":
+                stage = attempts[-1]["stages"][-1]
+                stage.update(
+                    end=e["time"],
+                    status=e["status"],
+                    reason=e.get("reason"),
+                    sha256=e.get("sha256"),
+                    loopback=e.get("loopback"),
+                    observations=[
+                        c
+                        for c in records.values()
+                        if stage["start"] <= c["start"] <= e["time"]
+                    ],
+                )
+    for a in attempts:
+        if "end" not in a:
+            a.update(
+                status="Interrupted",
+                end=max([a["start"]] + [s.get("end", s["start"]) for s in a["stages"]]),
+            )
+    reports = overview(root, attempts)
+    if record_args:
+        key, diagnosis, change, test = record_args
+        if (
+            action != "analysis"
+            or not all(v.strip() for v in record_args)
+            or not any(r["id"] == key and not r["review"] for r in reports)
+        ):
+            raise ValueError(
+                "Expected a pending analysis ID, diagnosis, change and test"
+            )
+        with (root / "analysis.jsonl").open("a") as f:
+            f.write(
+                json.dumps(
+                    dict(
+                        id=key,
+                        time=time.time(),
+                        diagnosis=diagnosis,
+                        change=change,
+                        test=test,
+                    )
+                )
+                + "\n"
+            )
+        reports = overview(root, attempts)
+    pending = [r for r in reports if not r["review"]]
+    if action == "analysis":
+        return dict(status="analysis", windows=reports)
+    if pending:
+        return dict(
+            status="blocked",
+            step="analysis",
+            reason="Analyze the failed iterations before another run",
+            windows=pending,
+        )

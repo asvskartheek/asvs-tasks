@@ -187,8 +187,8 @@ records this against the original run folder using
 The journal binds the analysis to that window's timing, artifact hashes and
 failure reasons. Editing the underlying evidence makes that entry stale.
 The watcher picks up queued revision requests after analysis. The review
-does not authorize publication. Direct standalone task invocations outside
-the console do not use the console's revision scheduler.
+does not authorize publication. The standalone create-video CLI applies the same analysis windows outside
+the revision scheduler. See create-video/README.md.
 
 The directed example checks the timing of the wide balance view against a
 provisional 40% limit. It uses recorded speech lengths, the renderer's gap

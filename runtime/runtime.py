@@ -327,9 +327,10 @@ def execute(spec, obj, root, limit, plan):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["onboard","estimate","run"])
+    parser.add_argument("action", choices=["onboard","estimate","run","analysis"])
     parser.add_argument("request", nargs="?")
     parser.add_argument("--seconds", type=int)
+    parser.add_argument("--record", nargs=4, metavar=("WINDOW_ID","DIAGNOSIS","CHANGE","TEST"))
     args = parser.parse_args()
     spec = load()
     if args.action == "onboard":
@@ -355,6 +356,16 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     with (root / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if spec["id"]=="create-video":
+            import runpy
+            module=RUNNER.with_name("cycles.py")
+            if not module.is_file():
+                module=RUNNER.parent.parent/"console"/"cycles.py"
+            gate=runpy.run_path(str(module))["admit"]
+            report=gate(root,args.action,args.record)
+            if report is not None:
+                return report
+        require(args.action=="run" and not args.record,"analysis only available for create-video")
         plan = forecast(spec, obj, root, limit)
         print(json.dumps(dict(forecast=plan)), file=sys.stderr, flush=True)
         forecast_start = time.monotonic()
@@ -375,4 +386,4 @@ if __name__ == "__main__":
         result = dict(status="invalid", reason=str(exc))
     result["wall_s"] = round(time.monotonic()-START, 4)
     print(json.dumps(result))
-    sys.exit({"estimated":0, "passed":0, "ready":0, "invalid":2, "blocked":3}[result["status"]])
+    sys.exit({"analysis":0, "estimated":0, "passed":0, "ready":0, "invalid":2, "blocked":3}[result["status"]])

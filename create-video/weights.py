@@ -14,7 +14,7 @@ STORY = {
         {
             "line": "In this puzzle each bead weighs one unit. You paid for thirteen. The seller says they're all there.",
             "shot": 1,
-            "direction": "Hold the scale in focus. On the left show eight, four and one stacked at the bottom of the lower pan. The right pan hangs too high with twelve actual amber beads. The red one rolls out of sight."
+            "direction": "Overhead view of twelve amber beads in thirteen sockets. A red rim marks the missing bead."
         },
         {
             "line": "Imagine a market in the ancient Indus civilization. Our model is based on real stone weights.",
@@ -42,7 +42,7 @@ STORY = {
             "direction": "A second one-unit stone joins the first on the right. Now both sides carry two units. The beam levels."
         },
         {
-            "line": "Dead center. One stone weighs exactly twice as much as its neighbor.",
+            "line": "Dead center. One large stone weighs exactly as much as two small ones.",
             "shot": 7,
             "direction": "Zoom into the settling pointer then pull back to reveal the two against one in equilibrium."
         },
@@ -54,7 +54,7 @@ STORY = {
         {
             "line": "So one big stone would weigh as much as eight copies of the smallest.",
             "shot": 9,
-            "direction": "Use the balance to check the largest weight on the left against eight copies of the one-unit weight on the right. Stack the copies in two rows of four and settle the beam."
+            "direction": "Count eight copies in two columns of four, each cube settling on the one below it."
         },
         {
             "line": "Let's weigh your purchase from scratch. Which stone stays behind? We're going to make thirteen.",
@@ -77,32 +77,32 @@ STORY = {
             "direction": "Move four onto eight, then one onto four as the answer is spoken. The left pan moves down in two steps as the total goes from eight to twelve to thirteen."
         },
         {
-            "line": "Give each bead one unit. Three rows of four. That's twelve. The seller owes you one.",
+            "line": "Now pour the beads onto the other pan. Wait. Why is that side still up?",
             "shot": 14,
-            "direction": "The same amber beads from the opening land on the right in three clear rows of four. The left pan still hangs visibly lower. A single empty socket marks the missing red bead."
+            "direction": "Pour twelve amber beads into three rows on the right pan. The pan rises as the heavier stack pulls down the other end."
         },
         {
-            "line": "Can we prove that by weight alone? Remove the smallest stone.",
+            "line": "The seller blames your scale. Here's a test. Take off just the smallest weight.",
             "shot": 15,
-            "direction": "Lift the smallest one-unit stone up off the left stack. The beam swings from a steep left drop to nearly horizontal. All twelve beads stay in place."
+            "direction": "Lift the one-unit stone from the stack. Follow the left pan as it starts rising."
         },
         {
-            "line": "See that? Eight and four balance your purchase perfectly. The scale says twelve, too.",
+            "line": "The needle settles. Eight and four. You only got twelve.",
             "shot": 16,
-            "direction": "Cut inside the pivot as the brass pointer swings through zero and settles at the center tick. Widen to show two stones opposite the twelve beads."
+            "direction": "Close in on the pointer as it settles at zero, then reveal the two stones balancing the twelve beads."
         },
         {
-            "line": "Put the one back. Down goes the left side again. That's exactly how much you're missing.",
+            "line": "There's your proof. That tiny stone is exactly what you're owed.",
             "shot": 17,
-            "direction": "Return the single small stone to the stack. The left pan sinks and the right rises with all twelve amber beads."
+            "direction": "Place the one back on the two larger stones in a single continuous weighing. The imbalance returns."
         },
         {
-            "line": "What if you'd bought all fifteen beads? You'd need every stone in the kit.",
+            "line": "And the stone we left behind? The two. That one never touched the scale.",
             "shot": 18,
-            "direction": "Pack the kit in descending order. As each stone lands in a separate socket the total changes: eight, twelve, fourteen, fifteen. These are the four stones used for the demonstration."
+            "direction": "Track the single unused two-unit cube sliding back into its fitted recess. Its three neighboring recesses remain empty."
         },
         {
-            "line": "So where's that last unit? Put the red bead back. Now we're even.",
+            "line": "One red bead pays the difference. Watch the beam. Now we're even.",
             "shot": 19,
             "direction": "Return to the same tipped thirteen against twelve. One red bead drops into the empty socket above the three rows. The scale swings back to level."
         }

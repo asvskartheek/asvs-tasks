@@ -92,3 +92,17 @@ checks. The spoken name Indus needs an approved entry in the private profile.
 Check [Cambridge pronunciation](https://dictionary.cambridge.org/pronunciation/english/indus)
 and listen to the actual output. The local revision worker can provision this
 entry in a temporary copy without changing the original profile.
+
+## Analyze retries
+
+The CLI pauses before a new run after ten completed iterations or three
+consecutive matching failed visual scores within a window. Use the same
+request and run directory to inspect evidence without starting any workers.
+
+```sh
+sh task analysis request.yaml
+sh task analysis request.yaml --record WINDOW_ID "observed cause" "specific change" "verification plan"
+```
+
+Use the pending window ID from the first command. Recording a diagnosis
+alone cannot publish or override a failed check.

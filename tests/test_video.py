@@ -100,5 +100,23 @@ class Video(unittest.TestCase):
                          text=True,capture_output=True)
         self.assertIn("Wrong voice",p.stderr)
 
+
+    def test_portable_analysis_stops_before_eleventh_run(self):
+        for _ in range(10):
+            self.assertEqual(self.cli("run",3)["step"],"script")
+        live=next((self.root/"runs").glob("*/live.jsonl"))
+        before=live.read_bytes()
+        blocked=self.cli("run",3)
+        self.assertEqual(blocked["step"],"analysis")
+        self.assertEqual(live.read_bytes(),before)
+        report=self.cli("analysis",0)["windows"][0]
+        self.assertEqual(report["last"],10)
+        cmd=[sys.executable,"-I","runtime.py","analysis","request.yaml","--record"]
+        for key,code in [("stale",2),(report["id"],0)]:
+            result=subprocess.run(cmd+[key,"Missing profile","Configure locally","Test preflight"],
+                cwd=self.root,env=self.env,capture_output=True,text=True)
+            self.assertEqual(result.returncode,code,result.stdout+result.stderr)
+        self.assertEqual(self.cli("run",3)["step"],"script")
+
 if __name__=="__main__":
     unittest.main()
