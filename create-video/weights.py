@@ -7,104 +7,104 @@ STORY = {
     ],
     "scenes": [
         {
-            "line": "You paid for thirteen units. Watch the red bead. Somebody just shortchanged you.",
+            "line": "A bead just vanished. Can you prove you were cheated?",
             "shot": 0,
-            "direction": "Imaginary sale. Red bead escapes from nine amber beads on the right. The heavier left pan with eight, four and one sinks and right rises."
+            "direction": "A flash forward to the end of the sale. A single red bead tumbles out of the right pan and rolls away. Twelve amber beads remain. The left pan with the three stacked stones hangs lower."
         },
         {
-            "line": "That single bead is gone. How do you prove exactly how much you lost?",
+            "line": "In this puzzle each bead weighs one unit. You paid for thirteen. The seller says they're all there.",
             "shot": 1,
-            "direction": "Rack focus to an extreme macro of the spinning drilled red bead. Its dark hole expands into the next shot. The scale is now out of focus."
+            "direction": "Hold the scale in focus. On the left show eight, four and one stacked at the bottom of the lower pan. The right pan hangs too high with twelve actual amber beads. The red one rolls out of sight."
         },
         {
-            "line": "Our sale is imaginary. The stone weights are based on real finds from the ancient Indus civilization.",
+            "line": "Imagine a market in the ancient Indus civilization. Our model is based on real stone weights.",
             "shot": 2,
-            "direction": "Pull through the drilled hole of the red bead to reveal four graduated stone cubes."
+            "direction": "A reconstruction of a banded chert cube turns, revealing seams of mineral running around the corner."
         },
         {
-            "line": "Over four thousand years ago, people cut and polished stones into cubes like these.",
+            "line": "Archaeologists dug up weights like this one, buried for over four thousand years.",
             "shot": 3,
-            "direction": "Reveal finished polished stone as loose dirt falls away from it. Layered grey chert as described by the National Museum."
+            "direction": "Break the soil away to expose one square stone."
         },
         {
-            "line": "Look at the smallest one beside the largest. How much heavier do you think the big one is?",
+            "line": "Before you trust the scale, try a smaller puzzle.",
             "shot": 4,
-            "direction": "A macro cut from one small banded cube to the large cube rolling into view beside it, then both drop toward the scale."
+            "direction": "On the bench slide two different sized stones apart, the two-unit on the left and one-unit on the right."
         },
         {
-            "line": "The easiest way to compare two stones is to give each its own pan.",
+            "line": "How many little stones will it take to lift the big one? One isn't enough.",
             "shot": 5,
-            "direction": "Two different weights settle into their pans. The beam starts level before release."
+            "direction": "Tip the beam under the two-unit weight opposite the one-unit weight."
         },
         {
-            "line": "The left side drops. Add a second small stone on the right. Now they balance.",
+            "line": "Add another little stone to the lighter side.",
             "shot": 6,
-            "direction": "Heavier cube pulls down the left pan. A matching copy of the right cube drops onto the right pan to level the beam."
+            "direction": "A second one-unit stone joins the first on the right. Now both sides carry two units. The beam levels."
         },
         {
-            "line": "Call the smaller stone one unit. You just proved the larger one weighs two.",
+            "line": "Dead center. One stone weighs exactly twice as much as its neighbor.",
             "shot": 7,
-            "direction": "On the level scale lift away one of the small stones to unbalance it then let it fall back."
+            "direction": "Zoom into the settling pointer then pull back to reveal the two against one in equilibrium."
         },
         {
-            "line": "Two ones make two. Two twos make four. Two fours make eight. The weight doubles each time.",
+            "line": "Keep doubling. Two becomes four, and four becomes eight. That's the pattern archaeologists found.",
             "shot": 8,
-            "direction": "Compare one two against two ones, then one four against two twos, then one eight against two fours."
+            "direction": "Show two ones combining into a two, two twos into a four and two fours into an eight. In each pair the smaller cubes sit above their larger equivalent, with volumes proportional to weight."
         },
         {
-            "line": "So the biggest stone here weighs eight times as much as the smallest.",
+            "line": "So one big stone would weigh as much as eight copies of the smallest.",
             "shot": 9,
-            "direction": "Eight tiny matching one-unit stones drop in two rows on the right and level the beam against one eight on the left. Visually answer the earlier size question."
+            "direction": "Use the balance to check the largest weight on the left against eight copies of the one-unit weight on the right. Stack the copies in two rows of four and settle the beam."
         },
         {
-            "line": "Back to our purchase. How do we build a thirteen unit weight from this set?",
+            "line": "Let's weigh your purchase from scratch. Set the two aside. We're going to make thirteen.",
             "shot": 10,
-            "direction": "Empty the scale. Fan the four differently sized cubes out below it. Move the eight toward the left pan."
+            "direction": "Return to the beginning of the transaction. Four graduated cubes on the workbench. Slide the two away from the viewer. Move the eight, four and one toward the empty balance."
         },
         {
-            "line": "Start with the eight. How much more do we need on the left to reach thirteen?",
+            "line": "Take the eight. That leaves five to find.",
             "shot": 11,
-            "direction": "Drop eight into the empty left pan, which dips. The right pan is empty."
+            "direction": "Move the eight-unit stone up from its socket to the left pan. It dips, leaving the four, two and one in the tray."
         },
         {
-            "line": "Five. Now look at the one, two and four. Which would you leave behind?",
+            "line": "You have a four, a two and a one. Make five with two of them.",
             "shot": 12,
-            "direction": "Look down at 1, 2 and 4 in a row. One and four lift toward the pan in the next shot. Two stays on the bench."
+            "direction": "Lift the four and one together above the tray, leaving two on the bench. They travel leftward to join eight on the pan."
         },
         {
-            "line": "Leave the two. Eight plus four makes twelve. Add the one, and you have thirteen.",
+            "line": "Four and one. Leave the two behind. That's thirteen units, the weight of thirteen of our imaginary beads.",
             "shot": 13,
-            "direction": "Add four and one to the eight already on the left. Right pan remains empty."
+            "direction": "Four lands on eight, then one lands on four. The left pan moves down in two steps as the total goes from eight to twelve to thirteen."
         },
         {
-            "line": "Pour in just the amber beads. Twelve against thirteen. See the left pan hanging lower?",
+            "line": "Give each bead one unit. Three rows of four. That's twelve. The seller owes you one.",
             "shot": 14,
-            "direction": "Pour only nine amber beads weighing twelve units into the right pan. Show left pan heavier by one. Red bead held out until finale."
+            "direction": "The same amber beads from the opening land on the right in three clear rows of four. The left pan still hangs visibly lower. A single empty socket marks the missing red bead."
         },
         {
-            "line": "Reset both pans for a new experiment. Start with all four weights. Now remove the eight.",
+            "line": "Can we prove that by weight alone? Remove the smallest stone.",
             "shot": 15,
-            "direction": "New full set balances a fresh pile of fifteen units of beads. Lift away eight. Left pan rises."
+            "direction": "Lift the smallest one-unit stone up off the left stack. The beam swings from a steep left drop to nearly horizontal. All twelve beads stay in place."
         },
         {
-            "line": "The other three can make every whole number from one through seven.",
+            "line": "See that? Eight and four balance your purchase perfectly. The scale says twelve, too.",
             "shot": 16,
-            "direction": "Show the weight on the left balancing each pile. The seven combinations are 1, 2, 1+2, 4, 4+1, 4+2, 4+2+1. Hold the first three then accelerate."
+            "direction": "Cut inside the pivot as the brass pointer swings through zero and settles at the center tick. Widen to show two stones opposite the twelve beads."
         },
         {
-            "line": "Bring back the eight. Use it alone, then add those same seven combinations.",
+            "line": "Put the one back. Down goes the left side again. That's exactly how much you're missing.",
             "shot": 17,
-            "direction": "Eight stays on left as smaller weights join it in different combinations, matching eight through fifteen units of beads on right."
+            "direction": "Return the single small stone to the stack. The left pan sinks and the right rises with all twelve amber beads."
         },
         {
-            "line": "One of each stone, and you can weigh every whole number from one through fifteen.",
+            "line": "What if you'd bought all fifteen beads? You'd need every stone in the kit.",
             "shot": 18,
-            "direction": "Hold all four weights balancing fifteen units on the other side. The beam settles."
+            "direction": "Pack the kit in descending order. As each stone lands in a separate socket the total changes: eight, twelve, fourteen, fifteen. These are the four stones used for the demonstration."
         },
         {
-            "line": "Back to your purchase. One red bead. One missing unit. Watch the beam.",
+            "line": "So where's that last unit? Put the red bead back. Now we're even.",
             "shot": 19,
-            "direction": "Replay the tipped thirteen against twelve from scene 14. Red bead lands, dropping the amber pile to perfect balance. Hold level to end."
+            "direction": "Return to the same tipped thirteen against twelve. One red bead drops into the empty socket above the three rows. The scale swings back to level."
         }
     ],
     "sources": [
@@ -119,5 +119,28 @@ STORY = {
         "ASI Lothal excavation report: evidence for cubical stone weights and beads. The sale and bead sizes are hypothetical.",
         "National Museum description at https://www.harappa.com/slide/weights documents cubical banded grey chert weights."
     ],
-    "experiment": "Illustrative equal-arm balance. In every sale shot, stones stay on the left and beads on the right. Nine amber beads together weigh twelve units and the single red bead weighs one unit. No claim that historical beads were standardized. The experiment resets with empty pans before pouring."
+    "experiment": "Opening is a flash-forward. Shots 2-9 teach the weights. Shots 10-19 replay one transaction with the same twelve amber beads and one missing red bead. Each bead weighs one unit only for this puzzle.",
+    "palette": "midnight",
+    "swing": 0.27,
+    "pairs": [
+        [
+            2,
+            1
+        ],
+        [
+            2,
+            1
+        ]
+    ],
+    "sale": {
+        "rows": 3,
+        "per_row": 4,
+        "weights": [
+            8,
+            4,
+            1
+        ],
+        "opening": 12,
+        "missing": 1
+    }
 }

@@ -10,6 +10,11 @@ import re
 import time
 from statistics import median
 
+if __package__:
+    from .delivery import progress
+else:
+    from delivery import progress
+
 HERE = Path(__file__).resolve().parent
 CATALOG = "https://asvs-tasks.invalid/catalog/task-v1.json"
 PASS = {"passed", "reused", "rechecked"}
@@ -75,7 +80,14 @@ def snapshot(root, events=None):
                     stage[-1].update(
                         {
                             k: e[k]
-                            for k in ("evidence", "sha256", "bytes", "child_cpu_s")
+                            for k in (
+                                "evidence",
+                                "sha256",
+                                "bytes",
+                                "child_cpu_s",
+                                "loopback",
+                                "skipped",
+                            )
                             if k in e
                         }
                     )
@@ -186,6 +198,13 @@ def decide(root, data):
         _, review = snapshot(root)
         if not review or any(data[k] != review[k] for k in ("version", "revision")):
             raise ValueError("Stale review")
+        if any(
+            v["status"] != "approved"
+            for v in progress(
+                review["decision"], lines(root / "delivery.jsonl")
+            ).values()
+        ):
+            raise ValueError("Sharing already started")
         action = data["action"]
         targets = data.get("targets", [])
         note = data.get("note", "").strip()
@@ -264,10 +283,14 @@ def measure(attempts):
                 evidence = {}
             if not isinstance(evidence, dict):
                 evidence = {}
-            if stage["name"] == "script" and (
-                "review" in evidence
-                or "Revise story:" in reason
-                or "Native pronunciation review required" in reason
+            if (
+                stage["name"] == "script"
+                and stage.get("loopback") not in ("Code", "D1")
+                and (
+                    "review" in evidence
+                    or "Revise story:" in reason
+                    or "Native pronunciation review required" in reason
+                )
             ):
                 stage["agent"] = "Story review"
             if stage["name"] == "visual-review" and (
@@ -313,6 +336,76 @@ def attach_checks(paths, attempts):
                     )
 
 
+def reconcile(attempts):
+    """The score belongs to the reviewer. Code only compares it to the floor."""
+    for a in attempts:
+        for stage in a["stages"]:
+            items = stage.get("observations", [])
+            if stage["name"] == "visual-review":
+                agent = next(
+                    (
+                        r
+                        for r in items
+                        if r["method"] == "Agent" and r["name"] == "Visual assessment"
+                    ),
+                    None,
+                )
+                scores = [r for r in items if "score" in r and "minimum" in r]
+                if agent and scores:
+                    agent["call_status"] = agent["status"]
+                    agent["scores"] = scores
+                    misses = [r for r in scores if r["score"] < r["minimum"]]
+                    if misses:
+                        agent["status"] = "failed"
+                        agent["finding"] = ", ".join(
+                            f"{r['name']} {r['score']}/4 (minimum {r['minimum']}/4)"
+                            for r in misses
+                        )
+                    elif stage["status"] in PASS:
+                        agent["status"] = "passed"
+                    stage["observations"] = [r for r in items if r not in scores]
+        if not a["stages"]:
+            continue
+        last = a["stages"][-1]
+        if last["status"] not in ("timeout", "failed", "check_failed"):
+            continue
+        if (last.get("reason") or "").endswith(
+            "needs an edit before another review."
+        ) and len(a["stages"]) > 1:
+            last = a["stages"][-2]
+        result = next(
+            (
+                r
+                for r in reversed(last.get("observations", []))
+                if r["status"] in ("failed", "flagged", "unparsed", "interrupted")
+            ),
+            None,
+        )
+        if last.get("loopback"):
+            a["skipped"] = last.get("skipped", [])
+            if not result or last["loopback"] != result["method"]:
+                a["failure"] = dict(
+                    method=last["loopback"],
+                    reason=(last.get("reason") or "").split("] ")[-1][:135],
+                )
+                continue
+        if result:
+            a["failure"] = dict(
+                method=result["method"],
+                reason=result.get("finding", result["name"]),
+                id=result["id"],
+            )
+        elif (
+            last.get("agent")
+            and "pronunciation" not in (last.get("reason") or "").lower()
+        ):
+            a["failure"] = dict(method="Agent", reason=last["agent"])
+        else:
+            a["failure"] = dict(
+                method="Code" if last.get("check") else "Worker", reason=last["name"]
+            )
+
+
 def task_summary(root):
     """Fold the original and all its child attempts into one task."""
     current, history = family(root)
@@ -344,6 +437,12 @@ def task_summary(root):
             )
     measure(attempts)
     attach_checks([root, *reversed(parents)], attempts)
+    reconcile(attempts)
+    if __package__:
+        from .cycles import overview
+    else:
+        from cycles import overview
+    summary["cycles"] = overview(root, attempts)
     summary["decisions"] = [
         d for p in [root, *reversed(parents)] for d in lines(p / "decisions.jsonl")
     ]
@@ -365,8 +464,30 @@ def task_summary(root):
         state = "Revising" if worker.get("status") == "running" else "Needs attention"
     else:
         state = "Preparing review" if history else "Verified"
+    if state in ("Needs attention", "Revision requested") and any(
+        not r["review"] for r in summary["cycles"]
+    ):
+        state = "Analysis due"
     stages = [s for a in attempts for s in a["stages"]]
-    finish = decision["time"] if state in ("Approved", "Rejected") else now
+    delivery = progress(decision, lines(current / "delivery.jsonl"))
+    if delivery and all(e["status"] == "verified" for e in delivery.values()):
+        state = "Published"
+    elif any(e["status"] != "approved" for e in delivery.values()):
+        state = (
+            "Verifying links"
+            if all(e["status"] in ("published", "verified") for e in delivery.values())
+            else "Publishing"
+        )
+    finish = (
+        max(e["time"] for e in delivery.values())
+        if state == "Published"
+        else decision["time"]
+        if state == "Rejected"
+        else now
+    )
+    summary["delivery"] = delivery
+    if review:
+        review["delivery"] = delivery
     summary["task"] = dict(
         id=root.name,
         state=state,

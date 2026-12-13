@@ -17,7 +17,9 @@ try {
   assert.match(await ledger.innerText(), /Wait ·/)
   const old = await page.locator(".elapsed").last().innerText()
   if (
-    !["Approved", "Rejected"].includes(await page.locator("nav em").innerText())
+    !["Published", "Rejected"].includes(
+      await page.locator("nav em").innerText(),
+    )
   ) {
     await page.waitForFunction(
       (old) =>
@@ -52,7 +54,7 @@ try {
   await page.locator('select[aria-label="Iteration"]').selectOption("0")
   await page.setViewportSize({ width: 390, height: 844 })
   for (const button of await page
-    .locator('[data-slot="toggle-group-item"]')
+    .locator('.checkhead [data-slot="toggle-group-item"]')
     .all()) {
     await button.click()
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
@@ -83,10 +85,17 @@ try {
     }
   }
   await page.setViewportSize({ width: 1280, height: 850 })
-  await page.locator('[data-slot="toggle-group-item"]').first().click()
-  if (await page.locator("video").count()) {
+  await page
+    .locator('.checkhead [data-slot="toggle-group-item"]')
+    .first()
+    .click()
+  assert.equal(await page.locator(".lifecycle li").count(), 5)
+  if (
+    (await page.locator("video").count()) &&
+    (await page.getByText("Approve selected").count())
+  ) {
     assert(await page.getByText("Approve selected").isDisabled())
-    await page.locator("input").first().check()
+    await page.locator("article input[type=checkbox]").first().check()
     assert(await page.getByText("Approve selected").isEnabled())
     await page.locator("video").evaluate(async (v) => {
       v.muted = true
@@ -115,6 +124,29 @@ try {
   ).json()
   const model = recorded[2].updateDataModel.value
   const run = JSON.parse(model.payload)
+  const failed = run.attempts.find(
+    (a) =>
+      a.failure?.method === "Agent" &&
+      a.stages.some((s) =>
+        s.observations?.some(
+          (o) => o.method === "Agent" && o.seconds > 0 && o.scores,
+        ),
+      ),
+  )
+  if (failed) {
+    await page.locator(".legend button").last().click()
+    const bar = page.locator(
+      '.bars button[data-number="' + failed.iteration + '"]',
+    )
+    assert.match(await bar.getAttribute("title"), /Agent failed/)
+    assert(await bar.locator('[data-stage="Agent"]').count())
+    await bar.click()
+    assert.match(await page.locator(".failedRun").innerText(), /Agent failed/)
+  }
+  if (run.revisions.at(-1)?.baseline) {
+    await page.locator(".learning > summary").click()
+    assert.match(await page.locator(".learning").innerText(), /Rejected vs/)
+  }
   const attempt = run.attempts.at(-1)
   const step = attempt.stages.at(-1)
   if (step?.boundary && attempt.end) {

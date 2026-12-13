@@ -78,7 +78,7 @@ requests. Renders count newly generated MP4s that passed technical verification,
 including those subsequently returned by the visual reviewer.
 
 Runner time sums pipeline execution intervals. Total elapsed starts at the first
-iteration and includes editing and review waits until approval or rejection.
+iteration and includes editing and review waits through rejection or verified publication.
 The time bar estimates the current iteration only. An unsuccessful iteration is
 retained in history while work continues under the same task.
 
@@ -108,7 +108,7 @@ reviewer can discover additional names. Code applies the required visual
 score floors after the reviewer supplies scores. Only verified cuts reach the
 human checkpoint. A retry starts again with the cheap checks.
 
-Eight script questions share one prediction. Four opening-frame questions
+Eight base script questions share one prediction. Four opening-frame questions
 share another prediction once the MP4 exists. Each batch records its own time,
 CPU and memory alongside per-question probabilities. The two promotion
 questions stop the stage at a provisional probability of 0.95 or higher.
@@ -134,3 +134,58 @@ or the recorded ready event for a revision. It ends at the decision. Dispatch
 wait ends at the first worker event. A failed revision starts stopped wait.
 Unclassified gaps might include manual editing. Active timers use the server
 timestamp and a monotonic browser clock between polls.
+
+## Feedback checks
+
+Each revision inherits the private lessons.jsonl for that task. A revision request
+records the cut digest and, for opening feedback, the normalized first line.
+Music feedback adds a measured mix requirement. A failed story or visual
+judgment records a rejected draft or frame fingerprint. These matches stop
+the stage before any model call. A new candidate must pass code again.
+The directed example also checks stone continuity and sale arithmetic, so
+new drafts with the same contradictions fail even if their wording changes.
+
+Feedback selects additional questions for the same D1 batch. The editing
+supervisor may also propose bounded, advisory yes/no questions about the
+spoken opening or ending. Feedback never executes code or sets thresholds.
+The Feedback checks view compares probabilities for matching questions
+and models against a separate baseline from the previous reviewed script.
+A single pair cannot establish accuracy or retention. Timings describe actual
+checks and exclude hypothetical savings. Historical runs keep their results.
+
+## Delivery after approval
+
+The lifecycle shows creation, verification, owner review, publishing and link
+verification. Approval alone does not upload anything. After an explicit owner
+approval, use the current Run folder and the version returned by the Review
+surface. Confirm the selected account and copy against the actual platform.
+Record `python3 console/delivery.py ROOT PLATFORM sharing VERSION` once immediately
+before sharing. For Instagram also follow post-instagram's receipt procedure.
+An existing sharing record signals a possible external side effect. Reconcile
+it on the platform before doing anything else.
+
+After locating the matching post, record the observed canonical link with
+`python3 console/delivery.py ROOT PLATFORM published VERSION URL`. Check the live
+link, account, visibility, video, caption and any approved comment. Record
+`verified` with the same URL only after those checks pass. These commands record
+local observations. They cannot independently authenticate a remote post.
+The task ends when all approved destinations have verified links or the owner
+rejects the cut.
+
+## Ten-iteration review
+
+Iteration reviews group complete runner attempts across all owner revisions.
+A failed step retry belongs to its parent iteration. A single iteration can
+miss several criteria. Each count records a criterion once per iteration.
+Timing covers runner work only. The cost subtotal includes only instrumented
+agent checks inside that window. Missing provider data stays unknown.
+
+Before the console dispatches or executes another revision, every complete
+group of ten needs a diagnosis, a proposed change and a test. The operator
+records this against the original run folder using
+`python3 console/cycles.py ROOT END_ITERATION DIAGNOSIS CHANGE TEST`.
+The journal binds the analysis to that window's timing, artifact hashes and
+failure reasons. Editing the underlying evidence makes that entry stale.
+The watcher picks up queued revision requests after analysis. The review
+does not authorize publication. Direct standalone task invocations outside
+the console do not use the console's revision scheduler.

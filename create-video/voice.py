@@ -21,7 +21,8 @@ def synthesize(lines, filename, expected):
     if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
         raise ValueError("The approved voice checksum does not match")
     torch.set_num_threads(2)
-    model = TTSModel.load_model(temp=0.75)
+    torch.manual_seed(52)
+    model = TTSModel.load_model(temp=0.62)
     state = model.get_state_for_audio_prompt(str(path))
     results = []
     for line in lines:

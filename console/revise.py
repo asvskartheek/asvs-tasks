@@ -62,6 +62,9 @@ Then propose three different short spoken hooks, max 12 words each, for this par
 The first should open with a missing bead or a tipped scale in an imagined ancient sale, the second with
 an unexpected numerical result, the third your best alternative. Avoid invented history.
 Return JSON with string keys diagnosis, criterion, direction and a hooks array of three strings.
+Also return probe, a yes/no question starting with Does or Is about a desired visible
+property of the first or last spoken line that would catch this issue. Return null
+for issues that cannot be judged using just those lines. No instructions or labels.
 Use English, under 35 words per field. Never claim measured retention.\n"""
         + json.dumps(
             dict(
@@ -113,6 +116,13 @@ def timeline(root):
             dict(
                 review=journal[-1],
                 log=log,
+                lessons=lines(job / "lessons.jsonl"),
+                controls=read(job / "controls.json")
+                if (job / "controls.json").exists()
+                else [],
+                baseline=read(job / "baseline.json")
+                if (job / "baseline.json").exists()
+                else None,
                 usage=list({e["id"]: e for e in lines(job / "checks.jsonl")}.values()),
                 brief=read(job / "brief.json")
                 if (job / "brief.json").is_file()
@@ -124,7 +134,10 @@ def timeline(root):
         if run and comparison.exists() and (run.parent / "state.json").exists():
             try:
                 record = read(comparison)
-                if record["hashes"] == [journal[-1]["sha256"], read(run.parent / "state.json")["render"]["sha256"]]:
+                if record["hashes"] == [
+                    journal[-1]["sha256"],
+                    read(run.parent / "state.json")["render"]["sha256"],
+                ]:
                     history[-1]["comparison"] = record
             except (ValueError, KeyError, TypeError):
                 pass  # A partial or obsolete comparison is not evidence for this cut.
@@ -151,6 +164,12 @@ def dispatch(root):
             return
         _, review = snapshot(current)
         if not review or review["decision"] != journal[-1]:
+            return
+        if __package__:
+            from .server import task_summary
+        else:
+            from server import task_summary
+        if any(not r["review"] for r in task_summary(root)[0].get("cycles", [])):
             return
         job = folder(current, len(journal), review["version"])
         job.parent.mkdir(exist_ok=True)
@@ -182,7 +201,42 @@ def watch(root):
         time.sleep(1)
 
 
+def learn(parent, job):
+    from lessons import owner_feedback
+
+    os.environ["ASVS_LESSONS"] = str((job / "lessons.jsonl").resolve())
+    if parent.parent.name == "runs" and parent.parents[1].name == "task":
+        prior = parent.parents[2] / "lessons.jsonl"
+        if prior.is_file() and not (job / "lessons.jsonl").exists():
+            shutil.copyfile(prior, job / "lessons.jsonl")
+    if (job / "source.json").exists():
+        owner_feedback(read(parent / "story.json"), read(job / "source.json"))
+    if (job / "brief.json").exists():
+        from lessons import remember, key, records
+        import re
+
+        probe = read(job / "brief.json").get("probe")
+        if (
+            isinstance(probe, str)
+            and re.fullmatch(r"(Does|Is) [\w ,'-]{12,145}\?", probe)
+            and sum(r["kind"] == "probe" for r in records()) < 12
+        ):
+            remember(
+                "Human",
+                "probe",
+                key(probe.casefold())[:16],
+                read(job / "source.json")["note"],
+                question=probe,
+            )
+
+
 def setup(parent, job):
+    learn(parent, job)
+    if __package__:
+        from .calibrate import replay
+    else:
+        from calibrate import replay
+    replay(job)
     task = job / "task"
     task.mkdir(exist_ok=True)
     for name in ["*.py", "requirements.txt", "task.yaml", "example.json"]:
@@ -197,6 +251,11 @@ def setup(parent, job):
 
 
 def execute(job):
+    if __package__:
+        from .cycles import guard
+    else:
+        from cycles import guard
+    guard(job)
     env = dict(os.environ, ASVS_TASK_DIR=str(job / "task"))
     with (job / "forecast.log").open("a") as log:
         result = subprocess.run(
@@ -275,6 +334,13 @@ def evaluate(job, run):
     old, new = comparison["results"]["A"], comparison["results"]["B"]
     if not new["meets"]:
         raise ValueError("Opening requires revision: " + new["evidence"])
+    if __package__:
+        from .calibrate import baseline
+    else:
+        from calibrate import baseline
+    os.environ["ASVS_LESSONS"] = str((job / "lessons.jsonl").resolve())
+    if not (job / "baseline.json").exists():
+        baseline(job)
     if old["meets"]:
         event(
             job,
@@ -360,7 +426,9 @@ def main(parent, job):
     stage = "Improve create-video"
     try:
         decision = read(job / "source.json")
+        learn(parent, job)
         plan(parent, job, decision)
+        learn(parent, job)
         stage = "Revise reel"
         rewrite(parent, job, decision)
         setup(parent, job)
@@ -374,7 +442,7 @@ def main(parent, job):
                 profile.setdefault("pronunciations", {}).setdefault(
                     "Indus",
                     dict(
-                        source="https://dictionary.cambridge.org/pronunciation/english/indus",
+                        source="https://ebis.waterboard.lk/documentation/agmdoc/Nilmini/Data_I/Desktop%20Data/Prounounciation%20Dic%202.pdf#page=696",
                         say="Indus",
                         approved=True,
                     ),

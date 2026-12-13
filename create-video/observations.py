@@ -11,6 +11,21 @@ import time
 import uuid
 
 
+def cascade(code, d1, agent):
+    """Each invocation is one candidate. An exception immediately unwinds to its worker."""
+    stage = "Code"
+    try:
+        candidate = code()
+        stage = "D1"
+        d1(candidate)
+        stage = "Agent"
+        return agent(candidate)
+    except (Exception, SystemExit) as error:
+        # The runner uses the marker for feedback and bounded retries. Never
+        # continue a partially checked candidate, including on provider failure.
+        raise SystemExit(f"LOOPBACK[{stage}] {str(error)[:660]}") from None
+
+
 def usage():
     own = resource.getrusage(resource.RUSAGE_SELF)
     child = resource.getrusage(resource.RUSAGE_CHILDREN)
@@ -141,7 +156,13 @@ MINIMUM = {"quantity", "curiosity", "stakes", "payoff", "focus", "tension"}
 
 
 def evaluate_batch(predict, model, processor, path, state, frame=None):
-    group = VISUAL if frame else QUESTIONS
+    from lessons import records
+
+    group = dict(VISUAL if frame else QUESTIONS)
+    if not frame:
+        for rule in records():
+            if rule["kind"] == "probe":
+                group["learned_" + rule["target"]] = (rule["question"], None)
     custom = json.loads(os.getenv("ASVS_D1_THRESHOLDS", "{}"))
     if not isinstance(custom, dict) or set(custom) - set(QUESTIONS | VISUAL):
         raise ValueError("Unknown D1 threshold")
@@ -163,7 +184,7 @@ def evaluate_batch(predict, model, processor, path, state, frame=None):
             for value in [probability] + ([] if threshold is None else [threshold]):
                 if type(value) not in (int, float) or not 0 <= value <= 1:
                     raise ValueError("Invalid D1 probability or threshold")
-            minimum = key in MINIMUM
+            minimum = key in MINIMUM or key.startswith("learned_")
             flag = threshold is not None and (
                 probability < threshold if minimum else probability >= threshold
             )
@@ -205,6 +226,7 @@ def local(data, frame=False):
 
 
 if __name__ == "__main__" and sys.argv[1:] in (["screen"], ["frame"]):
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
     flags = local(json.load(sys.stdin), sys.argv[1] == "frame")
     if flags:
         print(" ".join(flags))

@@ -130,6 +130,7 @@ def invoke(script, cwd, deadline, feedback=""):
         if PROFILE and PROFILE.is_file():
             env["ASVS_CHECK_LOG"] = str((cwd.parent / "checks.jsonl").resolve())
             env["ASVS_CHECK_STEP"] = script
+            env["ASVS_LESSONS"]=os.environ.get("ASVS_LESSONS",str((cwd.parent/"lessons.jsonl").resolve()))
             for key in ("ASVS_D1_PYTHON", "ASVS_D1_MODEL", "ASVS_D1_THRESHOLDS"):
                 if os.getenv(key):
                     env[key] = os.environ[key]
@@ -309,6 +310,10 @@ def execute(spec, obj, root, limit, plan):
             except (TimeoutError, RuntimeError) as e:
                 feedback = str(e)[-800:]
                 row.update(status="timeout" if isinstance(e, TimeoutError) else "failed", reason=str(e))
+                failed_gate = re.search(r"exited [0-9]+: LOOPBACK\[(Code|D1|Agent)\]", feedback)
+                if failed_gate:
+                    gate = failed_gate[1]
+                    row.update(loopback=gate, skipped={"Code":["D1","Agent","Human"],"D1":["Agent","Human"],"Agent":["Human"]}[gate])
             emit(**row, seconds=round(time.monotonic()-before, 4), child_cpu_s=round(cpu()-usage, 4))
             if key in outputs:
                 break

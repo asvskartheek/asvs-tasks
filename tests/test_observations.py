@@ -149,3 +149,133 @@ class Observations(unittest.TestCase):
                 runpy.run_path(story_check.__file__, run_name="__main__")
             batch.assert_called_once()
             agent.assert_not_called()
+
+    def test_missing_frame_skips_both_reviewers(self):
+        import visual_review
+
+        with (
+            patch("visual_review.samples", return_value=[(0, "frame")]),
+            patch("visual_review.fingerprint", return_value="same"),
+            patch("observations.screen") as local,
+            patch("visual_review.judge") as judge,
+        ):
+            with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code"):
+                visual_review.review_cut(dict(length=120))
+            local.assert_not_called()
+            judge.assert_not_called()
+
+    def test_feedback_becomes_cheap_checks(self):
+        from lessons import owner_feedback, prior_checks, records, enforce
+        from observations import cascade
+        from unittest.mock import Mock
+
+        rejected = {"scenes": [{"line": "Where is the bead?"}]}
+        with patch.dict(os.environ, ASVS_LESSONS=str(self.root / "lessons.jsonl")):
+            decision = dict(
+                action="revise", note="Boring hook and no music mix", sha256="abc"
+            )
+            for _ in range(2):
+                owner_feedback(rejected, decision)
+            self.assertCountEqual(
+                [r["kind"] for r in records()],
+                ["probe", "probe", "mix", "opening", "cut"],
+            )
+            for check in [
+                lambda: prior_checks({"scenes": [{"line": "WHERE is the bead!"}]}),
+                lambda: enforce("cut", "abc"),
+                lambda: enforce("mix", "missing"),
+            ]:
+                d1, agent = Mock(), Mock()
+                with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code"):
+                    cascade(check, d1, agent)
+                d1.assert_not_called()
+                agent.assert_not_called()
+            prior_checks({"scenes": [{"line": "One bead is missing."}]})
+            enforce("mix", "measured")
+
+    def test_agent_rejection_generalizes_to_other_counts(self):
+        from lessons import sale_check, pair_check
+
+        pair_check(dict(pairs=[[4, 2], [4, 2]]))
+        for pairs in [[[2, 1], [4, 2]], [[3, 1], [3, 1]]]:
+            with self.assertRaises(SystemExit):
+                pair_check(dict(pairs=pairs))
+        sale = dict(rows=2, per_row=3, missing=1, opening=6, weights=[4, 2, 1])
+        sale_check(dict(sale=sale))
+        with self.assertRaises(SystemExit):
+            sale_check(dict(sale=dict(sale, opening=7)))
+
+    def test_pre_render_layout_rejects_previous_band(self):
+        from render import check_layout
+
+        with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code"):
+            check_layout(dict(y=[175, 1050], font=50, width=692))
+        with self.assertRaisesRegex(SystemExit, "90px"):
+            check_layout(dict(y=[1056] * 20, font=62, width=720, tray_y=966))
+        check_layout(dict(y=[1056] * 20, font=64, width=720, tray_y=870))
+
+    def test_revision_inherits_feedback_and_replays_without_models(self):
+        from console.revise import learn, save
+        from console.calibrate import replay
+        from lessons import records
+
+        with patch.dict(os.environ):
+            job = self.root / "revision"
+            job.mkdir()
+            save(self.root / "story.json", {"scenes": [{"line": "First line."}]})
+            save(
+                job / "source.json",
+                dict(action="revise", sha256="old", note="Bad hook"),
+            )
+            save(
+                job / "brief.json",
+                dict(probe="Is the question specific to one object?"),
+            )
+            learn(self.root, job)
+            previous = records()
+            self.assertIn(
+                "Is the question specific to one object?",
+                [r.get("question") for r in previous],
+            )
+            parent = job / "task" / "runs" / "second"
+            future = parent / "revision"
+            future.mkdir(parents=True)
+            save(parent / "story.json", {"scenes": [{"line": "Second."}]})
+            save(
+                future / "source.json",
+                dict(action="revise", sha256="new", note="Needs music"),
+            )
+            learn(parent, future)
+            self.assertTrue(all(r in records() for r in previous))
+            with patch("observations.screen") as d1, patch("provider.agent") as agent:
+                replay(future)
+                self.assertEqual(
+                    len(json.loads((future / "controls.json").read_text())), 4
+                )
+                d1.assert_not_called()
+                agent.assert_not_called()
+
+    def test_unchanged_failed_shot_blocks_even_if_other_frames_change(self):
+        import visual_review
+
+        with patch.dict(os.environ, ASVS_LESSONS=str(self.root / "lessons.jsonl")):
+            visual_review.remember_findings(
+                [(0, "first"), (67, "bad")],
+                {"composition": {"fix": "Enlarge the active weight."}},
+                dict(
+                    finding="Composition",
+                    scores=[dict(name="Composition", at=67.0, status="failed")],
+                ),
+            )
+            with (
+                patch(
+                    "visual_review.samples", return_value=[(0, "changed"), (67, "bad")]
+                ),
+                patch("visual_review.fingerprint", return_value="new"),
+                patch("observations.screen") as d1,
+                patch("visual_review.judge") as agent,
+            ):
+                with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code.*Enlarge"):
+                    visual_review.review_cut(dict(length=120))
+                d1.assert_not_called()
+                agent.assert_not_called()

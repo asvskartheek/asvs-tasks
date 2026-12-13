@@ -61,6 +61,18 @@ class Video(unittest.TestCase):
                          text=True,capture_output=True)
         self.assertIn("Expected 3 scenes",p.stderr)
 
+    def test_unchanged_directed_draft_stops_before_agent(self):
+        import runpy
+        story = runpy.run_path(str(self.root/"weights.py"))["STORY"]
+        request = {k:story[k] for k in ("topic","format","length")}
+        (self.root/"input.json").write_text(json.dumps(request))
+        (self.root/"previous.json").write_text(json.dumps(story))
+        result = subprocess.run([sys.executable,"-I","script.py"],cwd=self.root,
+                                env=self.env,text=True,capture_output=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("needs an edit",result.stderr)
+        self.assertFalse((self.root/"story.json").exists())
+
     def test_wrong_spoken_line_blocked(self):
         import hashlib
         (self.root/"absent.json").write_text(json.dumps(dict(agent=[sys.executable], home=str(self.root),

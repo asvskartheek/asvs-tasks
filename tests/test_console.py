@@ -82,6 +82,68 @@ class ReviewTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             decide(self.root, self.action)
 
+    def test_delivery_requires_current_approval_and_link(self):
+        from console.delivery import record
+        from console.server import task_summary
+
+        name = "YouTube Shorts"
+        self.manifest["platforms"][name] = self.manifest["platforms"].pop("a")
+        self.write("destinations.json", self.manifest)
+        version = snapshot(self.root)[1]["version"]
+        link = "https://www.youtube.com/shorts/abcdefghijk"
+        with self.assertRaises(ValueError):
+            record(self.root, name, "sharing", version)
+        decide(self.root, dict(self.action, version=version, targets=[name]))
+        for platform, step, v in [
+            (name, "published", version),
+            ("Instagram Reels", "sharing", version),
+            (name, "sharing", "old"),
+        ]:
+            with self.assertRaises(ValueError):
+                record(self.root, platform, step, v)
+        record(self.root, name, "sharing", version)
+        with self.assertRaises(ValueError):
+            record(self.root, name, "sharing", version)
+        with self.assertRaises(ValueError):
+            record(self.root, name, "published", version, "https://example.com/")
+        record(self.root, name, "published", version, link)
+        self.assertEqual(task_summary(self.root)[0]["task"]["state"], "Verifying links")
+        with self.assertRaises(ValueError):
+            record(self.root, name, "verified", version, link[:-1] + "z")
+        record(self.root, name, "verified", version, link)
+        self.assertEqual(task_summary(self.root)[0]["task"]["state"], "Published")
+        self.write("final.mp4", "changed")
+        self.assertFalse(task_summary(self.root)[0]["delivery"])
+
+    def test_visual_verdict_belongs_to_the_review(self):
+        from console.server import reconcile
+
+        agent = dict(
+            id="call",
+            method="Agent",
+            name="Visual assessment",
+            status="completed",
+            seconds=11.17,
+        )
+        rule = dict(
+            id="rule",
+            method="Code",
+            name="Composition",
+            status="failed",
+            score=2,
+            minimum=3,
+            seconds=0.00001,
+        )
+        stage = dict(name="visual-review", status="failed", observations=[agent, rule])
+        attempt = dict(stages=[stage])
+        reconcile([attempt])
+        self.assertEqual(attempt["failure"]["method"], "Agent")
+        self.assertEqual(stage["observations"], [agent])
+        self.assertEqual(agent["scores"], [rule])
+        self.assertEqual(agent["status"], "failed")
+        self.assertEqual(agent["call_status"], "completed")
+        self.assertEqual(agent["seconds"], 11.17)
+
     def test_stale(self):
         decide(self.root, self.action)
         for field in ("account", "visibility", "caption"):

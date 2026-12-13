@@ -614,3 +614,138 @@ pre {
   top: -3px;
   background: #132640;
 }
+.lifecycle {
+  margin: 12px 0 16px;
+}
+.lifecycle ol {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  gap: 4px;
+  margin: 0;
+}
+.lifecycle li {
+  flex: 1;
+  text-align: center;
+  font-size: 13px;
+  padding: 7px 0;
+  border-bottom: 3px solid #d8e0ec;
+  color: #5d718b;
+}
+.lifecycle li[data-complete="true"] {
+  border-color: #15826f;
+  color: #086653;
+}
+.lifecycle li[aria-current] {
+  border-color: #3f5db9;
+  color: #243f98;
+  font-weight: 650;
+}
+.lifecycle a {
+  display: inline-block;
+  margin: 8px 0 0;
+  color: #253d9e;
+  font-weight: 600;
+  text-decoration: underline;
+}
+@media (max-width: 620px) {
+  .lifecycle li {
+    font-size: 11px;
+  }
+}
+main:has(#checkpoint) .dashboard {
+  display: contents;
+}
+main:has(#checkpoint) a2ui-react-run {
+  display: contents;
+}
+main:has(#checkpoint) {
+  display: flex;
+  flex-direction: column;
+}
+main:has(#checkpoint) :is(.analysis, .explorer) {
+  order: 2;
+}
+.evidenceLink {
+  color: #20499b;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: underline;
+  text-transform: capitalize;
+}
+.scoreTrack {
+  max-height: 220px;
+  overflow: auto;
+}
+.scoreTrack table {
+  width: 100%;
+  border-spacing: 5px;
+  border-collapse: separate;
+  font-size: 13px;
+}
+.scoreTrack th {
+  color: #51617a;
+  font-weight: 500;
+}
+.scoreTrack button {
+  display: block;
+  width: 100%;
+  padding: 6px;
+  border-radius: 6px;
+  color: #07694d;
+  background: #dff5ee;
+}
+.scoreTrack button[data-result="failed"] {
+  background: #ffeedf;
+  color: #963d16;
+}
+.scoreTrack button[aria-pressed="true"] {
+  outline: 2px solid #4057bf;
+}
+.evolution {
+  margin-bottom: 20px;
+}
+.bars button[data-outcome="failed"]:after,
+.bars button[data-outcome="Verified"]:after {
+  content: "×";
+  position: absolute;
+  bottom: var(--top);
+  color: #a73318;
+  font: bold 15px/13px system-ui;
+  background: #fff;
+  border-radius: 50%;
+  width: 13px;
+}
+.bars button[data-outcome="Verified"]:after {
+  content: "✓";
+  color: #057256;
+}
+.failedRun {
+  margin-top: 10px;
+  background: #fff0e6;
+  color: #963d16;
+  padding: 7px 11px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.judgment > b {
+  color: #a1371e;
+}
+.judgment details {
+  padding: 6px 0;
+}
+@media (max-width: 680px) {
+  .bars button[data-outcome]:after {
+    font-size: 10px !important;
+    width: 8px !important;
+  }
+}
+.learning details {
+  padding: 10px 0;
+  border-top: 1px solid #dde5ed;
+  font-size: 14px;
+}
+.learning p {
+  max-width: 75ch;
+  overflow-wrap: anywhere;
+}

@@ -104,12 +104,13 @@ function collect(attempts, decisions, revisions) {
       if (
         s.check &&
         s.status === "failed" &&
+        !s.agent &&
         items.length &&
         !items.some((e) => ["flagged", "failed", "unparsed"].includes(e.status))
       )
         add(a, {
           stepLabel: step,
-          method: "Code",
+          method: s.loopback || "Code",
           name: "Verification failure",
           status: "failed",
           start: s.end,
@@ -129,6 +130,7 @@ function collect(attempts, decisions, revisions) {
       if (
         s.check &&
         !items.some((e) => e.method === "Code") &&
+        !(s.name === "visual-review" && s.agent) &&
         !(items.length && s.status === "failed")
       )
         add(a, {
@@ -281,11 +283,30 @@ function DurationChart({ attempts, total, num, onPick }) {
     ) ?? Math.ceil(longest / 4)
   const ceiling = Math.ceil(longest / unit) * unit
   const ticks = Array.from({ length: ceiling / unit + 1 }, (_, i) => i * unit)
-  const legend = { ...names, other: "Overhead" }
+  const [by, setBy] = useState("Stages")
+  const byMethod = by === "Checks"
+  const legend = byMethod
+    ? { Code: "Code", D1: "D1", Agent: "Agent", other: "Other run time" }
+    : { ...names, other: "Overhead" }
+  const colors = byMethod
+    ? { Code: "#2553b5", D1: "#00715e", Agent: "#7842af", other: "#c6d1e3" }
+    : series
   return (
     <>
       <div className="legend">
-        {Object.entries(series).map(([k, color]) => (
+        <ToggleGroup
+          type="single"
+          value={by}
+          aria-label="Stack by"
+          onValueChange={(v) => v && setBy(v)}
+        >
+          {["Stages", "Checks"].map((k) => (
+            <ToggleGroupItem key={k} value={k}>
+              {k}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        {Object.entries(colors).map(([k, color]) => (
           <span key={k}>
             <i style={{ background: color }} />
             {legend[k]}
@@ -306,6 +327,22 @@ function DurationChart({ attempts, total, num, onPick }) {
           const duration = total(a)
           const widths = { other: duration }
           for (const s of a.stages) {
+            if (byMethod) {
+              for (const item of s.observations || []) {
+                for (const part of [item, ...(item.scores || [])]) {
+                  const d = Math.min(
+                    widths.other,
+                    part.seconds ??
+                      (part.status === "running"
+                        ? Math.max(0, a.start + duration - part.start)
+                        : 0),
+                  )
+                  widths.other -= d
+                  widths[part.method] = (widths[part.method] || 0) + d
+                }
+              }
+              continue
+            }
             const key = Object.hasOwn(names, s.name) ? s.name : "other"
             const length = Math.min(
               widths.other,
@@ -314,15 +351,26 @@ function DurationChart({ attempts, total, num, onPick }) {
             widths.other -= length
             widths[key] = (widths[key] || 0) + length
           }
-          const parts = Object.keys(series).filter((k) => widths[k] > 0)
+          const parts = Object.keys(colors).filter((k) => widths[k] > 0)
           const label = [
-            "#" + a.iteration + " · " + a.status + " · " + shortTime(duration),
+            "#" +
+              a.iteration +
+              " · " +
+              (a.failure ? "Failed" : a.status) +
+              " · " +
+              shortTime(duration),
+            ...(a.failure
+              ? [a.failure.method + " failed · " + a.failure.reason]
+              : []),
             ...parts.map((k) => legend[k] + " " + shortTime(widths[k])),
           ].join("\n")
           return (
             <button
               key={a.start}
               title={label}
+              data-number={a.iteration}
+              data-outcome={a.failure ? "failed" : a.status}
+              style={{ "--top": (100 * duration) / ceiling + "%" }}
               aria-label={label}
               aria-pressed={num === a.iteration}
               onClick={() => onPick(a.iteration)}
@@ -334,7 +382,7 @@ function DurationChart({ attempts, total, num, onPick }) {
                   data-stage={k}
                   style={{
                     height: (100 * widths[k]) / ceiling + "%",
-                    background: series[k],
+                    background: colors[k],
                   }}
                 />
               ))}
@@ -466,6 +514,23 @@ function Reading({ row: r, wall }) {
         <Verdict value={r.status} />
       </header>
       <h2>{checkName(r)}</h2>
+      {r.scores && (
+        <section className="judgment">
+          {r.finding && <b>{r.finding}</b>}
+          {r.scores.map((score) => (
+            <details key={score.id} open={score.status === "failed"}>
+              <summary>
+                {score.name} · {score.score}/4 at {score.at}s
+              </summary>
+              <p>{score.evidence}</p>
+              <small>
+                Minimum {score.minimum}/4{" "}
+                {score.seconds != null && " · Code " + shortTime(score.seconds)}
+              </small>
+            </details>
+          ))}
+        </section>
+      )}
       {r.name === "Visual score thresholds" && (
         <p>Code applies the cutoff after the agent scores the frames.</p>
       )}
@@ -535,12 +600,25 @@ function Explorer({ attempts, decisions, revisions, wall, total }) {
     list.find((r) => r.status === "running") ||
     (method === "D1" && list.find((r) => r.questions)) ||
     list.find(
+      (r) => r.id === attempts[(num || attempts.length) - 1]?.failure?.id,
+    ) ||
+    list.find(
       (r) =>
         r.n === (num || attempts.length) && r.status === "failed" && !r.replay,
     ) ||
     list[0]
 
   const chosen = attempts[num - 1]
+  const activeRow = useRef(null)
+  React.useLayoutEffect(() => {
+    if (!activeRow.current || item) return
+    const el = activeRow.current,
+      pane = el.parentElement
+    const diff =
+      el.getBoundingClientRect().top - pane.getBoundingClientRect().top
+    if (diff < 0 || diff + el.offsetHeight > pane.clientHeight)
+      pane.scrollTop += diff - pane.clientHeight / 2
+  }, [num, method, row?.id, item])
   return (
     <section className="explorer">
       <div className="iterationPlot">
@@ -564,7 +642,7 @@ function Explorer({ attempts, decisions, revisions, wall, total }) {
             {attempts.map((a) => (
               <option value={a.iteration} key={a.start}>
                 #{a.iteration} · {a.revision ? "R" + a.revision : "Original"} ·{" "}
-                {a.status}
+                {a.failure ? a.failure.method + " failed" : a.status}
               </option>
             ))}
           </select>
@@ -589,6 +667,24 @@ function Explorer({ attempts, decisions, revisions, wall, total }) {
             </span>
           ))}
         </div>
+        {chosen?.failure && (
+          <button
+            className="failedRun"
+            onClick={() => {
+              filter(
+                chosen.failure.method === "Worker"
+                  ? "All"
+                  : chosen.failure.method,
+              )
+              select(chosen.failure.id)
+            }}
+          >
+            #{num} · {chosen.failure.method} failed · {chosen.failure.reason}{" "}
+            {chosen.skipped?.length > 0 &&
+              " · Skipped " + chosen.skipped.join(", ")}{" "}
+            →
+          </button>
+        )}
         {chosen && (
           <div className="times">
             {chosen.stages.map((s) => (
@@ -597,7 +693,9 @@ function Explorer({ attempts, decisions, revisions, wall, total }) {
                   {names[s.name]} · {shortTime(total(s))}
                 </summary>
                 <small>
-                  {s.status} · Attempt {s.attempt}
+                  {s.status} · Attempt {s.attempt}{" "}
+                  {s.skipped?.length > 0 &&
+                    " · Skipped " + s.skipped.join(", ")}
                 </small>
                 {s.source
                   ? "Reused from #" + s.source
@@ -652,12 +750,13 @@ function Explorer({ attempts, decisions, revisions, wall, total }) {
                     ? "D1 calibration"
                     : r.replay
                       ? "Earlier diagnostic replay"
-                      : "Original execution"}{" "}
+                      : "Run"}{" "}
                   · {stamp(r.start)} IST
                 </div>
               )}
               <button
                 key={r.id}
+                ref={r === row ? activeRow : null}
                 aria-pressed={r === row}
                 onClick={() => select(r.id)}
               >
@@ -698,7 +797,7 @@ function TimeLedger({
   const phase = latest.stages.at(-1)
   const revision = revisions.at(-1)
   const last = revision?.log.at(-1)
-  const ended = ["Approved", "Rejected"].includes(task.state)
+  const ended = ["Published", "Rejected"].includes(task.state)
   const stop = ended ? task.started + task.elapsed : now
   const gaps = attempts.flatMap((a, i) => {
     if (!a.end) return []
@@ -724,15 +823,17 @@ function TimeLedger({
       const ready =
         log.findLast((e) => e.stage === "Revise reel")?.status === "passed"
       const kind =
-        decision && (!event || event.time < decision.time)
-          ? "Dispatch wait"
-          : failed
-            ? "Stopped wait"
-            : a.status === "Verified" && !decision && (ready || !a.revision)
-              ? "Review wait"
-              : event?.status === "running"
-                ? "Revision work"
-                : "Unclassified"
+        decision?.action === "approve"
+          ? "Delivery"
+          : decision && (!event || event.time < decision.time)
+            ? "Dispatch wait"
+            : failed
+              ? "Stopped wait"
+              : a.status === "Verified" && !decision && (ready || !a.revision)
+                ? "Review wait"
+                : event?.status === "running"
+                  ? "Revision work"
+                  : "Unclassified"
       return [{ kind, start, end, n: a.iteration }]
     })
   })
@@ -806,7 +907,322 @@ function TimeLedger({
     </details>
   )
 }
+function ReviewHistory({ attempts }) {
+  const [focus, select] = useState(null)
+  const entries = attempts.flatMap((a) => {
+    const scores = a.stages
+      .flatMap((s) => s.observations || [])
+      .flatMap((r) => r.scores || [r])
+      .filter((r) => Number.isFinite(r.score))
+    return scores.length ? [{ n: a.iteration, scores }] : []
+  })
+  if (!entries.length) return null
+  const labels = [
+    ...new Set(entries.flatMap((a) => a.scores.map((s) => s.name))),
+  ]
+  const latest = entries.at(-1).scores
+  const current =
+    entries.flatMap((a) => a.scores).find((s) => s.id === focus) ||
+    latest.find((s) => s.status === "failed") ||
+    latest[0]
+  return (
+    <section className="evolution">
+      <div className="scoreTrack">
+        <table>
+          <thead>
+            <tr>
+              <th>Iteration</th>
+              {labels.map((k) => (
+                <th key={k}>{k}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {entries
+              .slice()
+              .reverse()
+              .map(({ n, scores }) => (
+                <tr key={n}>
+                  <th>#{n}</th>
+                  {labels.map((k) => {
+                    const score = scores.find((e) => e.name === k)
+                    return (
+                      <td key={k}>
+                        {score ? (
+                          <button
+                            data-result={score.status}
+                            aria-pressed={score.id === current.id}
+                            aria-label={
+                              "Iteration " +
+                              n +
+                              " " +
+                              k +
+                              " " +
+                              score.score +
+                              " out of 4"
+                            }
+                            onClick={() => select(score.id)}
+                          >
+                            {score.score}/4
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        <b>
+          {current.name} · {current.at}s
+        </b>{" "}
+        {current.evidence}
+      </p>
+    </section>
+  )
+}
+function Analysis({ cycles, attempts }) {
+  if (!cycles.length) return null
+  const pending = cycles.find((c) => !c.review)
+  const topic = (key) =>
+    key
+      .split(" · ")
+      .map((x) => names[x] || x)
+      .join(" · ")
+  return (
+    <details className="analysis learning" open={!!pending}>
+      <summary>
+        Iteration reviews ·{" "}
+        {pending
+          ? "Analysis due at #" + pending.last
+          : "Next at #" + (cycles.at(-1).last + 10)}
+      </summary>
+      {[...cycles].reverse().map((c) => (
+        <details key={c.id} open={!c.review}>
+          <summary>
+            #{c.first}–{c.last} · {clock(c.seconds)} ·{" "}
+            {c.causes.length
+              ? topic(c.causes[0][0]) +
+                " failed in " +
+                c.causes[0][1] +
+                " of 10"
+              : c.verified + " verified"}
+          </summary>
+          {c.review ? (
+            <>
+              <p>{c.review.diagnosis}</p>
+              <p>
+                <b>Change</b> {c.review.change}
+              </p>
+              <p>
+                <b>Test</b> {c.review.test}
+              </p>
+            </>
+          ) : (
+            <p>Retries paused for diagnosis, a change and a test.</p>
+          )}
+          <p>
+            {Object.entries(c.stages)
+              .map(([k, v]) => topic(k) + " " + shortTime(v))
+              .join(" · ")}
+          </p>
+          {c.usd != null && (
+            <p>
+              Reported agent cost · ${c.usd.toFixed(3)} across {c.priced} calls
+            </p>
+          )}
+          <p>{c.causes.map(([k, v]) => topic(k) + " × " + v).join(" · ")}</p>
+          {c.shots.length > 0 && (
+            <p>{c.shots.map(([k, v]) => k + " × " + v).join(" · ")}</p>
+          )}
+        </details>
+      ))}
+    </details>
+  )
+}
+function Regression({ revisions, attempts }) {
+  const rules = [
+    ...new Map(
+      revisions.flatMap((r) => r.lessons || []).map((r) => [r.id, r]),
+    ).values(),
+  ]
+  if (!rules.length) return null
+  const titles = {
+    draft: "Rejected script repeated",
+    cut: "Rejected cut repeated",
+    opening: "Rejected opening repeated",
+    frames: "Rejected frames repeated",
+    mix: "Missing music mix",
+    pair: "Stones changed between shots",
+    sale: "Inconsistent bead count",
+    layout: "Captions moved or crowded the scale",
+  }
+  const observations = attempts.flatMap((a) =>
+    a.stages.flatMap((s) =>
+      (s.observations || []).map((o) => ({ ...o, n: a.iteration })),
+    ),
+  )
+  const probes = rules.filter((r) => r.kind === "probe")
+  const previous = revisions.at(-1)?.baseline
+  const latest = observations.findLast(
+    (o) => o.name === "Opening and ending" && o.questions,
+  )
+  const compared = previous?.questions.flatMap((old) => {
+    const current = latest?.questions.find(
+      (q) => q.key === old.key && q.question === old.question,
+    )
+    return current &&
+      latest.model === previous.model &&
+      (old.key.startsWith("learned_") ||
+        ["curiosity", "payoff", "stakes"].includes(old.key))
+      ? [{ ...current, prior: old.probability }]
+      : []
+  })
+  const groups = [
+    ...new Set(rules.filter((r) => r.kind !== "probe").map((r) => r.kind)),
+  ]
+  return (
+    <details className="analysis learning">
+      <summary>
+        Feedback checks · {groups.length} code rules · {probes.length} D1
+        questions
+      </summary>
+      {compared?.length > 0 && (
+        <details>
+          <summary>Opening · Rejected vs #{latest.n} · D1</summary>
+          {compared.map((q) => (
+            <p key={q.key}>
+              {q.question}{" "}
+              <b>
+                {(100 * q.prior).toFixed(1)}% →{" "}
+                {(100 * q.probability).toFixed(1)}%
+              </b>
+            </p>
+          ))}
+          <p>
+            Batch time · {shortTime(previous.seconds)} →{" "}
+            {shortTime(latest.seconds)}
+          </p>
+        </details>
+      )}
+      {groups.map((k) => {
+        const group = rules.filter((r) => r.kind === k)
+        const applied = observations.filter(
+          (o) =>
+            group.some((r) => o.rules?.includes(r.id)) ||
+            (k === "pair" && o.name.startsWith("Do the same weights")) ||
+            (k === "sale" && o.name.startsWith("Does the same bead")),
+        )
+        const controls = (revisions.at(-1)?.controls || []).filter((c) =>
+          group.some((r) => r.id === c.id),
+        )
+        const hits = applied.filter((o) => o.status === "failed")
+        return (
+          <details key={k}>
+            <summary>
+              <b data-method="Code">
+                {[...new Set(group.map((r) => r.source))].join(" + ")} → Code
+              </b>{" "}
+              · {titles[k]} · {hits.length} stopped / {applied.length} tested
+            </summary>
+            {controls.length > 0 && (
+              <p>
+                Replay · {controls.length} negative controls caught in{" "}
+                {shortTime(controls.reduce((sum, c) => sum + c.seconds, 0))} ·
+                Code only
+              </p>
+            )}
+            {applied.length > 0 && (
+              <p>
+                Latest · #{applied.at(-1).n} · {applied.at(-1).status} ·{" "}
+                {shortTime(applied.at(-1).seconds)}
+              </p>
+            )}
+            {group.map((r) => (
+              <p key={r.id}>{r.reason}</p>
+            ))}
+          </details>
+        )
+      })}
+      {probes.map((p) => {
+        const batch = observations.findLast((o) =>
+          o.questions?.some((q) => q.key === "learned_" + p.target),
+        )
+        const question = batch?.questions.find(
+          (q) => q.key === "learned_" + p.target,
+        )
+        return (
+          <details key={p.id}>
+            <summary>
+              <b data-method="D1">{p.source} → D1</b> · {p.question}
+            </summary>
+            <p>{p.reason}</p>
+            {question && (
+              <p>
+                #{batch.n} · {(question.probability * 100).toFixed(1)}% yes ·{" "}
+                {question.threshold == null ? "Advisory" : question.status} ·
+                Batch {shortTime(batch.seconds)}
+              </p>
+            )}
+          </details>
+        )
+      })}
+    </details>
+  )
+}
+function Lifecycle({ state, delivery, live, revisions, verifying }) {
+  const names = ["Create", "Verify", "Owner review", "Publish", "Verify links"]
+  const index =
+    {
+      "Preparing review": 1,
+      Verified: 1,
+      "Awaiting review": 2,
+      Rejected: 2,
+      Approved: 3,
+      Publishing: 3,
+      "Verifying links": 4,
+      Published: 5,
+    }[state] ?? (verifying ? 1 : 0)
+  const latest = revisions.at(-1)?.log.at(-1)
+  return (
+    <section className="lifecycle">
+      <ol>
+        {names.map((name, i) => (
+          <li
+            key={name}
+            aria-current={index === i ? "step" : undefined}
+            data-complete={i < index}
+          >
+            {i < index ? "✓ " : ""}
+            {name}
+          </li>
+        ))}
+      </ol>
+
+      {!live && latest?.status === "running" && <p>{latest.detail}</p>}
+      {Object.entries(delivery).map(([name, e]) => (
+        <p key={name}>
+          {name} ·{" "}
+          {e.status === "sharing"
+            ? "Share started, confirmation pending"
+            : e.status}{" "}
+          {e.url && (
+            <a href={e.url} target="_blank" rel="noreferrer">
+              Open post
+            </a>
+          )}
+        </p>
+      ))}
+    </section>
+  )
+}
 function Run({
+  cycles = [],
+  delivery = {},
   decisions = [],
   title,
   status,
@@ -825,7 +1241,7 @@ function Run({
   const live = remaining != null
   React.useEffect(() => {
     tick(now)
-    if (["Approved", "Rejected"].includes(task.state)) return
+    if (["Published", "Rejected"].includes(task.state)) return
     const since = performance.now()
     const id = setInterval(
       () => tick(now + (performance.now() - since) / 1000),
@@ -833,7 +1249,7 @@ function Run({
     )
     return () => clearInterval(id)
   }, [now, task.state])
-  const ended = ["Approved", "Rejected"].includes(task.state)
+  const ended = ["Published", "Rejected"].includes(task.state)
   const current = rows.find((r) => active(r.status))
   const last = attempts.at(-1)
   const total = (a) => Math.max(0, (a.end ?? wall) - a.start)
@@ -847,6 +1263,10 @@ function Run({
     s < 3600
       ? clock(s)
       : Math.floor(s / 3600) + ":" + clock(s % 3600).padStart(5, "0")
+  const calls = [
+    ...attempts.flatMap((a) => a.stages.flatMap((s) => s.observations || [])),
+    ...revisions.flatMap((r) => r.usage || []),
+  ].filter((e) => e.method === "Agent" && e.usd != null)
   const failed = last.stages.findLast((s) =>
     ["timeout", "failed", "check_failed"].includes(s.status),
   )
@@ -863,7 +1283,9 @@ function Run({
             {live
               ? names[current?.name] || "Running"
               : failed && task.state === "Needs attention"
-                ? "Stopped at " + names[failed.name]
+                ? last.failure
+                  ? last.failure.method + " failed · " + last.failure.reason
+                  : "Stopped at " + names[failed.name]
                 : task.state}
           </b>
           {live && (
@@ -896,6 +1318,19 @@ function Run({
           total={total}
         />
       </section>
+      <Lifecycle
+        state={task.state}
+        delivery={delivery}
+        verifying={
+          current?.name === "visual-review" ||
+          current?.status === "verifying" ||
+          (!live && failed?.name === "visual-review")
+        }
+        live={live}
+        revisions={revisions}
+      />
+      <Analysis cycles={cycles} attempts={attempts} />
+      <Regression revisions={revisions} attempts={attempts} />
       <Explorer
         attempts={attempts}
         decisions={decisions}
@@ -905,6 +1340,13 @@ function Run({
       />
       <details className="analysis">
         <summary>Performance & stage outcomes</summary>
+        {calls.length > 0 && (
+          <p>
+            Estimated agent cost · $
+            {calls.reduce((n, r) => n + r.usd, 0).toFixed(3)} across{" "}
+            {calls.length} calls with reported costs
+          </p>
+        )}
         <p>
           {task.renders} renders · {task.retries} retries · {task.reused} reused
           steps · {task.verified} verified iterations
@@ -932,6 +1374,7 @@ function Run({
           <summary>
             Improve create-video · {revisions.length} owner revisions
           </summary>
+          <ReviewHistory attempts={attempts} />
           {revisions.map((r, i) => (
             <section key={r.review.time}>
               <b>Revision {i + 1}</b>
@@ -944,11 +1387,14 @@ function Run({
                   (d) => d.sha256 === r.comparison?.hashes[1],
                 )}
               />
-              {r.log.map((e) => (
-                <p key={e.time}>
-                  <code>{stamp(e.time)}</code> {e.stage} · {e.detail}
-                </p>
-              ))}
+              <details>
+                <summary>Revision events</summary>
+                {r.log.map((e) => (
+                  <p key={e.time}>
+                    <code>{stamp(e.time)}</code> {e.stage} · {e.detail}
+                  </p>
+                ))}
+              </details>
             </section>
           ))}
         </details>
@@ -991,8 +1437,11 @@ function Review({ review }) {
       lock(false)
     }
   }
+  const locked = Object.values(review.delivery || {}).some(
+    (e) => e.status !== "approved",
+  )
   return (
-    <article>
+    <article id="checkpoint">
       <video
         controls
         playsInline
@@ -1019,7 +1468,8 @@ function Review({ review }) {
               <input
                 type="checkbox"
                 className="checkbox checkbox-sm"
-                checked={targets.includes(k)}
+                disabled={locked}
+                checked={locked ? !!review.delivery[k] : targets.includes(k)}
                 onChange={(e) =>
                   select(
                     e.target.checked
@@ -1039,55 +1489,66 @@ function Review({ review }) {
             )}
           </div>
         ))}
-        <div className="controls">
-          <button
-            className="btn btn-sm"
-            onClick={() => {
-              video.current.pause()
-              mark(video.current.currentTime)
-            }}
-          >
-            {at == null ? "Mark time" : clock(at)}
-          </button>
-          <textarea
-            className="textarea"
-            placeholder="Revision request"
-            aria-label="Revision request"
-            value={note}
-            onChange={(e) => edit(e.target.value)}
-          />
-        </div>
-        <div className="controls">
-          <button
-            className="btn"
-            disabled={busy}
-            onClick={() => submit("reject")}
-          >
-            Reject
-          </button>
-          <button
-            className="btn"
-            disabled={busy || !note.trim()}
-            onClick={() => submit("revise")}
-          >
-            Request changes
-          </button>
-          <button
-            className="btn primary"
-            disabled={busy || !targets.length || !!note.trim()}
-            onClick={() => submit("approve")}
-          >
-            Approve selected
-          </button>
-        </div>
+        {!locked && (
+          <>
+            <div className="controls">
+              <button
+                className="btn btn-sm"
+                onClick={() => {
+                  video.current.pause()
+                  mark(video.current.currentTime)
+                }}
+              >
+                {at == null ? "Mark time" : clock(at)}
+              </button>
+              <textarea
+                className="textarea"
+                placeholder="Revision request"
+                aria-label="Revision request"
+                value={note}
+                onChange={(e) => edit(e.target.value)}
+              />
+            </div>
+            <div className="controls">
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={() => submit("reject")}
+              >
+                Reject
+              </button>
+              <button
+                className="btn"
+                disabled={busy || !note.trim()}
+                onClick={() => submit("revise")}
+              >
+                Request changes
+              </button>
+              <button
+                className="btn primary"
+                disabled={busy || !targets.length || !!note.trim()}
+                onClick={() => submit("approve")}
+              >
+                Approve selected
+              </button>
+            </div>
+          </>
+        )}
         {error && <p role="alert">{error}</p>}
         <details>
           <summary>Visual evidence</summary>
           {Object.entries(criteria).map(([k, c]) => (
             <p key={k}>
-              <b>
+              <button
+                className="evidenceLink"
+                type="button"
+                onClick={() => {
+                  video.current.pause()
+                  video.current.currentTime = c.at
+                }}
+              >
                 {k} {c.score}/4 · {c.at}s
-              </b>{" "}
+              </button>{" "}
               {c.evidence}
             </p>
           ))}
