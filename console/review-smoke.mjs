@@ -33,5 +33,17 @@ for(const card of (await (await p.request.get(origin+"/messages")).json()).slice
 }
 assert(videos>0)
 console.log(videos,"live videos, seek, pin, reload and simulated send passed")
-assert.deepEqual(errors,[])
+await p.goto(origin+"/live#task=console",{waitUntil:"domcontentloaded"})
+ await p.locator(".codeReview [data-line='2']").click()
+ await p.locator(".codeReview [data-line='5']").click({modifiers:["Shift"]})
+ assert.equal(await p.locator(".codeReview [aria-pressed=true]").count(),4)
+ await p.getByLabel("Task feedback").fill("Isolated line-range check")
+ await p.reload({waitUntil:"domcontentloaded"})
+ await p.locator(".compose button[type=submit]").click()
+ await p.getByText("Simulated",{exact:true}).waitFor()
+ const code=sent.at(-1).anchor
+ assert.equal(code.kind,"code")
+ assert.deepEqual([code.start,code.end],[2,5])
+ console.log("Code selection and reload passed")
+ assert.deepEqual(errors,[])
 }finally{await b.close()}

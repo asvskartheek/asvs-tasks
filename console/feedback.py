@@ -4,6 +4,11 @@ from pathlib import Path
 import fcntl, hashlib, json, math, re, subprocess, time, uuid
 from functools import lru_cache
 
+if __package__:
+    from .sourceview import sources, validate_source
+else:
+    from sourceview import sources, validate_source
+
 
 @lru_cache(16)
 def digest(path, mtime, size, inode, changed):
@@ -93,6 +98,7 @@ def feedback(file, spec, data):
     data["inbox"] = dict(
         notes=sorted(notes.values(), key=lambda n: n["time"], reverse=True),
         media=artifact,
+        sources=sources(spec),
         token=token(spec, current, artifact),
     )
     pending = sum(not f.get("passed") for f in findings.values())
@@ -119,6 +125,12 @@ def submit(file, spec, body, current):
         not artifact or type(at) not in (int, float) or not math.isfinite(at) or at < 0
     ):
         raise ValueError("Invalid time")
+    anchor = body.get("anchor")
+    context = ""
+    if anchor is not None:
+        if at is not None or not isinstance(anchor, dict):
+            raise ValueError("Ambiguous feedback reference")
+        context = validate_source(spec, anchor)
     with path.open("a") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         entries = read_notes(path)
@@ -137,7 +149,14 @@ def submit(file, spec, body, current):
             f.write(json.dumps(dict(time=now, **row)) + "\n")
             f.flush()
 
-        append(type="note", id=uid, text=note, at=at, hash=(artifact or {}).get("hash"))
+        append(
+            type="note",
+            id=uid,
+            text=note,
+            at=at,
+            anchor=anchor,
+            hash=(artifact or {}).get("hash"),
+        )
         for i, line in enumerate(x.strip() for x in note.splitlines() if x.strip()):
             append(type="finding", id=f"{uid}-{i}", note=uid, text=line)
         message = f"[Task feedback {uid}] Owner feedback for this task. This does not approve publishing. "
@@ -145,7 +164,7 @@ def submit(file, spec, body, current):
             message += f"File {artifact['name']} SHA256 {artifact['hash']}. "
         if at is not None:
             message += f"At {at:.2f}s. "
-        message += "\n" + note
+        message += context + "\n" + note
         try:
             proc = subprocess.run(
                 [

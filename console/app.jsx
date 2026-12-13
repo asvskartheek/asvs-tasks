@@ -1,3 +1,4 @@
+import CodeReview from "./CodeReview"
 import { VideoReview } from "./VideoReview"
 import { ToggleGroup, ToggleGroupItem } from "./controls"
 import { ChevronDown, Timer } from "lucide-react"
@@ -1795,9 +1796,22 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
     sessionStorage.setItem(saved, value)
     setDraft(value)
   }
+  const [anchor, chooseAnchor] = useState(() =>
+    JSON.parse(sessionStorage.getItem(saved + ":anchor") || "null"),
+  )
+  function onAnchor(value) {
+    sessionStorage.setItem(saved + ":anchor", JSON.stringify(value))
+    chooseAnchor(value)
+    if (value) mark(null)
+  }
   const [target, bind] = useState(
     () => sessionStorage.getItem(saved + ":token") || inbox?.token,
   )
+  const staleCode =
+    anchor?.kind === "code" &&
+    !inbox?.sources?.some(
+      (s) => s.name === anchor.name && s.hash === anchor.hash,
+    )
   const changed = Boolean(draft && target !== inbox?.token)
   const markKey = saved + ":mark:" + inbox?.media?.hash
   const [at, setAt] = useState(() =>
@@ -1826,6 +1840,7 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
           id,
           token: inbox.token,
           note: draft,
+          anchor,
           at,
         }),
       })
@@ -1833,6 +1848,7 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
       if (!r.ok) throw Error(result.error)
       show(result.status)
       renew(crypto.randomUUID())
+      onAnchor(null)
       sessionStorage.removeItem(saved + ":token")
       set("")
       mark(null)
@@ -1870,6 +1886,14 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
               focus={() => editor.current?.focus()}
             />
           )}
+          {inbox.sources?.length > 0 && (
+            <CodeReview
+              sources={inbox.sources}
+              anchor={anchor}
+              onAnchor={onAnchor}
+              notes={inbox.notes}
+            />
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -1890,6 +1914,23 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
                 )}
               </header>
             )}
+            {anchor?.kind === "code" && (
+              <header>
+                <b>
+                  {anchor.name} · L{anchor.start}–{anchor.end}
+                </b>
+                <button
+                  className="clearTime"
+                  type="button"
+                  onClick={() => onAnchor(null)}
+                >
+                  Clear
+                </button>
+              </header>
+            )}
+            {staleCode && (
+              <p role="alert">File changed. Select the lines again.</p>
+            )}
             <textarea
               ref={editor}
               aria-label="Task feedback"
@@ -1906,7 +1947,10 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
               }}
             />
             <div>
-              <button type="submit" disabled={busy || !draft.trim() || changed}>
+              <button
+                type="submit"
+                disabled={busy || !draft.trim() || changed || staleCode}
+              >
                 {busy ? "Sending…" : "Send to task session"}
               </button>
             </div>
@@ -1944,6 +1988,12 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
                 {n.delivery || "Chat"} · {n.text.slice(0, 65)}
                 {n.text.length > 65 ? "…" : ""}
               </summary>
+              {n.anchor?.kind === "code" && (
+                <code>
+                  {n.anchor.name} · L{n.anchor.start}–{n.anchor.end} ·{" "}
+                  {n.anchor.hash.slice(0, 8)}
+                </code>
+              )}
               <p>{n.text}</p>
               {n.findings.map((f) => (
                 <div key={f.id}>
