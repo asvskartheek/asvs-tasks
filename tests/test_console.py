@@ -168,3 +168,36 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(summary["rows"][0]["attempt"], 2)
         self.assertEqual(summary["rows"][0]["failures"], ["revise"])
         self.assertEqual(summary["rows"][1]["status"], "queued")
+
+    def test_prepare_binds_kit(self):
+        import zipfile
+        from console.prepare import prepare
+
+        directory = self.root / "kit"
+        directory.mkdir()
+        kit = directory / "reel.zip"
+        self.write(
+            "copy.json",
+            {"Instagram Reels": {"account": "example", "visibility": "Public"}},
+        )
+        for video in (b"other", (self.root / "final.mp4").read_bytes()):
+            with zipfile.ZipFile(kit, "w") as z:
+                z.writestr("video.mp4", video)
+                z.writestr("caption.txt", "review copy")
+                z.writestr("comment.txt", "first comment")
+                z.writestr("cover.jpg", b"new")
+            self.write("kit/state.json", {"prepare": {"sha256": digest(kit)}})
+            if video == b"other":
+                with self.assertRaises(ValueError):
+                    prepare(self.root, kit, self.root / "copy.json")
+                continue
+            prepare(self.root, kit, self.root / "copy.json")
+            review = snapshot(self.root)[1]
+            self.assertEqual(
+                review["manifest"]["platforms"]["Instagram Reels"]["caption"],
+                "review copy",
+            )
+            self.assertNotEqual(review["version"], self.action["version"])
+            kit.write_bytes(b"edited")
+            with self.assertRaises(ValueError):
+                prepare(self.root, kit, self.root / "copy.json")

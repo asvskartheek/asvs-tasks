@@ -155,12 +155,9 @@ def encode(story, speech, stamp):
                     else:
                         rock(x-71,base-63,pair,1.27)
                         rock(x+71,base-63-191*(1-fill),pair,1.27)
-                elif side<0 and shot in (0,11):
-                    rock(x,base-109-154*(1-load),8,1.78,.78)
-                elif side<0 and shot in (13,14,19):
+                elif side<0 and shot in (14,19):
                     for j,m in enumerate(masses):
-                        fall=160*(1-ease((t-[0,.28,.62][j])*6)) if shot==13 else 0
-                        rock(x,base-[76,192,276][j]-fall,m,1.32,.76)
+                        rock(x,base-[76,192,276][j],m,1.32,.76)
                 elif side<0:
                     for j,m in enumerate(masses):
                         z=[-77,24,101,61][j]
@@ -184,7 +181,7 @@ def encode(story, speech, stamp):
                 oval((360-r,410-r,360+r,410+r),c)
 
         load = min(1, t*2)
-        if shot in (0,1,2,11,13,14,19):
+        if shot in (0,1,2,14,19):
             # Fired brick courses and inset beadwork along the foot of the scale.
             for row in range(3):
                 for j in range(-1,10):
@@ -195,15 +192,64 @@ def encode(story, speech, stamp):
             for j in range(11):
                 bead(52+j*61,963+14*cos(j*.85+3*t),13)
         if shot==0:
-            text(360,152,'13 units?',92,gold)
-            load=ease(t*6)
-            balance(.48-.29*ease((t-.13)*7)+.055*sin(24*t)*(1-t),[8],1)
+            text(360,153,'13 units?',90,gold)
+            for j,m in enumerate([1,2,4,8]):
+                x=112+161*j
+                rock(x,336+16*sin(t*6+j),m,1.24,.5+.58*t)
+                text(x,487,m,55,gold)
+            # A pile scatters into eight, four and one.
+            for j in range(13):
+                row=0 if j<5 else 1 if j<9 else 2 if j<12 else 3
+                k=j-[0,5,9,12][row]
+                x=360+(k-(4-row)/2)*99
+                y=850-row*89
+                u=ease((t-.012*j)*5)
+                dest= [(124+79*(j%4),628+87*(j//4)) if j<8 else
+                       (505+80*(j%2),628+87*((j-8)//2)) if j<12 else (360,861)][0]
+                bead(x+(dest[0]-x)*u,y+(dest[1]-y)*u,51-13*u)
+        elif shot==11:
+            text(360,147,'13 − 8 = 5',78,gold)
+            for j in range(13):
+                x,y=(134+145*(j%4),304+112*(j//4)) if j<8 else (132+113*(j-8),858)
+                bead(x,y,49)
+            u=ease(t*1.85)
+            d.rounded_rectangle((58,237,646,484),52,outline=gold,width=5)
+            rock(360,635,8,1.53,.48+.41*t)
+            for j in range(8):
+                x=134+145*(j%4)
+                y=304+112*(j//4)
+                r=48*ease(10*u-j)
+                if r>1:
+                    oval((x-r,y-r,x+r,y+r),ink,gold,3)
+        elif shot==12:
+            text(360,152,'5 = ?',83,gold)
+            for j in range(5):
+                bead(132+113*j,318,50)
+            for j,m in enumerate([1,2,4]):
+                x=151+202*j
+                y=638+(136 if m==2 else -68)*ease(t*1.5)
+                r=56*m**(1/3)
+                d.rounded_rectangle((x-r,y-r,x+r,y+r),10,['#bbb19a','#bc713a','#6aaa9f'][j],gold if m!=2 else ink,4)
+                for k in range(9):
+                    v=y-r*.8+k*r*.2
+                    line([(x-r+6+i*(2*r-12)/20,v+5*sin(i*.4+t*3+k*.3)) for i in range(21)],ink,3)
+                text(x,y+r+54,m,54,gold)
         elif shot==13:
-            load=min(1,t*1.2)
             n=1+int(t>.28)+int(t>.62)
-            text(360,159,['8','8 + 4 = 12','8 + 4 + 1 = 13'][n-1],70,gold)
-            balance(.3-.235*ease((t-.28)*6)-.065*ease((t-.62)*6),[8,4,1][:n],1)
-        elif shot in (2,11,14,19):
+            text(360,149,['8','8 + 4 = 12','8 + 4 + 1 = 13'][n-1],64,gold)
+            for j,m in enumerate([8,4,1]):
+                y=330+243*j
+                u=ease((t-[0,.28,.62][j])*6)
+                if u>0:
+                    rock(153,y-55*(1-u),m,1.37*u,.7)
+                for k in range(m):
+                    x=321+(k%4)*88
+                    b=y+((k//4)*87-43 if m==8 else 0)
+                    oval((x-39,b-39,x+39,b+39),ink,'#729498',3)
+                    q=ease(u*(m+1)-k)
+                    if q>0:
+                        bead(x,b,38*q)
+        elif shot in (2,14,19):
             title={2:'One side only',11:'13 − 8 = 5',14:'8 + 4 + 1 = 13',19:'13 units'}[shot]
             text(360,169,title,65,gold)
             angle={2:.25-.53*t,11:.32-.2*t,
@@ -264,20 +310,27 @@ def encode(story, speech, stamp):
                 d.arc((83,276,637,830),0,360,gold,9)
                 line((549,755,688,913),gold,29)
         elif shot==1:
-            text(360,113,'Indus weights',62,gold)
+            text(360,148,'Indus weights',59,gold)
             for j,m in enumerate([1,2,4,8]):
-                y=245+185*j
-                x=144+119*j
-                d.rounded_rectangle((x-104,y+68,x+112,y+94),8,'#984522',gold,3)
-                rock(x,y-128*(1-ease(3*t-j*.54)),m,1.66,.32+t*.64)
-                text(x+146 if j<2 else x-168,y,m,69,gold)
+                # Independent lanes keep every label clear throughout the entrance.
+                y=296+174*j
+                x=149+107*j
+                q=ease(t*3.8-j*.76)
+                r=37*1.42*m**(1/3)
+                base=y+.84*r
+                d.rounded_rectangle((x-110,base,x+110,base+16),6,'#984522',gold,3)
+                if q>0:
+                    rock(x,y-27*(1-q),m,1.42*q,.45+.27*q)
+                    text(574 if j<2 else 144,y,m,64,gold)
         elif shot in (6,15):
             for j,m in enumerate([1,2,4,8]):
                 y=181+j*209
-                x=249+(1-t)*(-1)**j*95 if shot==6 else 249+int(m==8)*580*t
+                x=249+(1-t)*(-1)**j*95 if shot==6 else 249
                 d.line((92,y+103,632,y+103),'#51706e',2)
-                rock(x,y,m,1.52,.33+.65*t)
-                text(553+(x-249 if shot==15 else 0),y,m,82,gold)
+                q=1-ease(t*1.55) if shot==15 and m==8 else 1
+                if q>.05:
+                    rock(x,y,m,1.52*q,.33+.65*t)
+                    text(553,y,m,max(18,int(82*q)),gold)
         elif shot==10:
             rock(339,678,1,5.1,.16+t*1.2)
             for j in reversed(range(26)):

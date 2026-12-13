@@ -6,7 +6,10 @@ from pathlib import Path
 import sys
 import zipfile
 
-from server import digest, read, snapshot
+if __package__:
+    from .server import digest, read, snapshot
+else:
+    from server import digest, read, snapshot
 
 
 def prepare(root, kit, copy):
