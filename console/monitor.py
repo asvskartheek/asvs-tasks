@@ -12,6 +12,12 @@ def registry(file):
     return data
 
 
+if __package__:
+    from .activity import activity
+else:
+    from activity import activity
+
+
 def portfolio(file, selected, summarize):
     tasks = registry(file)
     selected = selected or next(iter(tasks))
@@ -34,6 +40,19 @@ def portfolio(file, selected, summarize):
                 for r in data["rows"]
                 if r["status"] in ("running", "verifying")
             ]
+            try:
+                session = activity(spec)
+            except (OSError, ValueError, KeyError):
+                session = {"unavailable": True}
+            data["session"] = session
+            if session.get("start", 0) > data["lastEvent"] and not active:
+                task["recordedState"] = task["state"]
+                task["state"] = (
+                    "Session active" if session.get("active") else "Session ended"
+                )
+                task["elapsed"] = (
+                    data["now"] if session.get("active") else session["end"]
+                ) - task["started"]
             card.update(
                 state=task["state"],
                 stage=active,
