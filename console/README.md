@@ -46,3 +46,24 @@ No publisher, upload route or credentials are included. This is a single-owner l
 prototype. Other processes running as that user are trusted. Keep logs private and avoid
 port forwarding. Local checks cannot authenticate the reviewer or platform. Use the
 platform task's receipt and duplicate checks separately.
+
+## Run revisions locally
+
+With create-video and post-instagram environments installed, start
+`python3 server.py <original-run> --revisions`. This opt-in mode can spend agent and
+Modal credits. Keep the server running. It checks the journal every second and processes
+the latest matching revision request even after a restart. Without this flag decisions
+are journaled only. Each request claims one private folder under revisions. A stale
+decision, approval or rejection cannot trigger work.
+
+The worker specializes in the directed Indus example. It reads the prior review,
+proposes a criterion, rewrites narration and adjusts lighting and beam motion. Unsupported
+changes stop for editing. An isolated task copy runs the unchanged verification chain.
+The additional opening comparison uses matching frame times and the first line of each
+cut. It cannot measure audience retention. A criterion that distinguishes the two
+cuts informs the next edit in this lineage. It never changes shared code or relaxes
+verification. Review history and worker errors stay with the run.
+
+A blocked or interrupted job keeps its claim to prevent repeated charges. Inspect
+work.jsonl and worker.log before manual recovery. The new cut needs its own decision.
+Finish audio and pronunciation review manually before accepting any platform handoff.

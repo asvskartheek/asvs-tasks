@@ -37,7 +37,7 @@ function Run({
   attempts = [],
   started,
   now,
-  deadline,
+  revisions = [],
 }) {
   const [delta, tick] = useState(0)
   const live = remaining != null
@@ -74,7 +74,13 @@ function Run({
                       .reduce((t, r) => t + r.estimate, 0)),
             ),
         )
-  const latest = attempts.at(-1)
+  const revision = revisions.at(-1)
+  const working = revision && revision.review.time > started
+  const track = (stage) => revision?.log.filter((e) => e.stage === stage).at(-1)
+  const problem = blocked || track("Revise reel")?.status === "failed"
+  const busy =
+    working ||
+    (revision && !problem && track("Revise reel")?.status !== "passed")
   const total = (a) => Math.max(0, (a.end ?? now + delta) - a.start)
   const longest = Math.max(1, ...attempts.map(total))
   const end = live ? now + remaining : started + elapsed
@@ -91,141 +97,202 @@ function Run({
         </strong>
         <span>
           Run {String(attempts.length).padStart(2, "0")}{" "}
-          <em className={live ? "live" : blocked ? "stop" : "ok"}>
-            {live ? "Running" : blocked ? "Blocked" : "Verified"}
+          <em className={problem ? "stop" : live || busy ? "live" : "ok"}>
+            {problem
+              ? "Blocked"
+              : live
+                ? "Running"
+                : busy
+                  ? "Revising"
+                  : "Verified"}
           </em>
         </span>
       </nav>
       <h1>{title}</h1>
-      <div className="heroRun">
-        <div className="metrics">
-          <div>
-            <small>
-              {live ? "Estimated finish" : blocked ? "Stopped" : "Finished"} ·
-              IST
-            </small>
-            <strong>{over ? "Over estimate" : stamp(end)}</strong>
-          </div>
-          <div>
-            <small>Elapsed</small>
-            <strong>{clock(seconds)}</strong>
-          </div>
-          <div>
-            <small>{live ? "Time left" : "Steps verified"}</small>
-            <strong>
-              {live
-                ? over
-                  ? "Updating"
-                  : clock(left)
-                : rows.filter((r) => done(r.status)).length +
-                  " / " +
-                  rows.length}
-            </strong>
-          </div>
-        </div>
-        <div className="trackHead">
-          <b>
-            {current
-              ? names[current.name] || current.name
-              : blocked
-                ? "Needs revision"
-                : "Checks complete"}{" "}
-            {current?.status === "verifying" ? " · Verifying" : ""}
-          </b>
-          <span>
-            {live
-              ? "~" + Math.floor(progress) + "% of estimated time"
-              : blocked
-                ? "Stopped at " + (names[blocked.name] || blocked.name)
-                : "100%"}
-          </span>
-        </div>
-        <div
-          className="rail"
-          role="progressbar"
-          aria-label="Estimated run progress"
-          aria-valuenow={Math.floor(progress)}
-        >
-          <div
-            className={live ? "motion" : blocked ? "stopFill" : "okFill"}
-            style={{ width: progress + "%" }}
-          />
-        </div>
-        <div className="scale">
-          <span>{stamp(started)}</span>
-          <span>
-            {live ? "ETA " : ""}
-            {stamp(end)} IST
-          </span>
-        </div>
-      </div>
-      <div className="stageList">
-        {rows.map((r, i) => (
-          <details className="stage" key={r.name}>
-            <summary>
-              <i
-                className={
-                  done(r.status)
-                    ? "ok"
-                    : active(r.status)
-                      ? "live"
-                      : r.status === "queued"
-                        ? ""
-                        : "stop"
-                }
-              >
-                {done(r.status) ? "✓" : i + 1}
-              </i>
-              <b>{names[r.name] || r.name}</b>
-              <span>
-                {r.status}
-                {r.attempt > 1 ? " · " + r.attempt : ""}
-              </span>
-              <div className="mini">
-                <div
-                  className={active(r.status) ? "motion" : ""}
-                  style={{
-                    backgroundColor: colors[i % 4],
-                    width:
-                      (done(r.status)
-                        ? 100
-                        : Math.min(
-                            99,
-                            (100 *
-                              (r.elapsed + (active(r.status) ? delta : 0))) /
-                              Math.max(0.01, r.estimate),
-                          )) + "%",
-                  }}
-                />
+      {revision && (
+        <section className="feedback">
+          <header>
+            <b>
+              Revision {revisions.length} · {clock(revision.review.at)}
+            </b>
+            <code>{stamp(revision.review.time)} IST</code>
+          </header>
+          <p>{revision.review.note}</p>
+          {["Revise reel", "Improve create-video"].map((stage) => {
+            const item = track(stage)
+            return (
+              <div key={stage}>
+                <b>{stage}</b>
+                <em
+                  className={
+                    item?.status === "passed"
+                      ? "ok"
+                      : item?.status === "running"
+                        ? "live"
+                        : item?.status === "failed"
+                          ? "stop"
+                          : ""
+                  }
+                >
+                  {item?.status || "queued"}
+                </em>
+                <p>{item?.detail}</p>
               </div>
-              <code>
-                {r.status === "queued"
-                  ? "~" + clock(r.estimate)
-                  : r.elapsed < 0.01
-                    ? "<1s"
-                    : clock(r.elapsed + (active(r.status) ? delta : 0))}
-              </code>
-              <span className="chev">⌄</span>
-            </summary>
-            <section>
-              <p>
-                Estimate {r.estimate}s ({r.basis}){" "}
-                {r.cpu != null && " · CPU " + r.cpu + "s"}{" "}
-                {r.bytes && " · " + r.bytes.toLocaleString() + " bytes"}
-              </p>
-              <pre>{show(r.evidence)}</pre>
-              {r.failures.length > 0 && (
-                <>
-                  <b>Failed attempts</b>
-                  {r.failures.map((f, j) => (
-                    <pre key={j}>{f}</pre>
-                  ))}
-                </>
-              )}
-            </section>
+            )
+          })}
+          <details>
+            <summary>Review history & evidence</summary>
+            {revisions.map((r) => (
+              <section key={r.review.time}>
+                <b>
+                  {r.review.sha256.slice(0, 12)} · {clock(r.review.at)}
+                </b>
+                <p>{r.review.note}</p>
+                <p>{r.brief?.diagnosis}</p>
+                {r.log.map((e) => (
+                  <p key={e.time}>
+                    <code>{stamp(e.time)}</code> {e.stage} · {e.detail}
+                  </p>
+                ))}
+              </section>
+            ))}
           </details>
-        ))}
-      </div>
+        </section>
+      )}
+      {!working && (
+        <>
+          <div className="heroRun">
+            <div className="metrics">
+              <div>
+                <small>
+                  {live ? "Estimated finish" : blocked ? "Stopped" : "Finished"}{" "}
+                  · IST
+                </small>
+                <strong>{over ? "Over estimate" : stamp(end)}</strong>
+              </div>
+              <div>
+                <small>Elapsed</small>
+                <strong>{clock(seconds)}</strong>
+              </div>
+              <div>
+                <small>{live ? "Time left" : "Steps verified"}</small>
+                <strong>
+                  {live
+                    ? over
+                      ? "Updating"
+                      : clock(left)
+                    : rows.filter((r) => done(r.status)).length +
+                      " / " +
+                      rows.length}
+                </strong>
+              </div>
+            </div>
+            <div className="trackHead">
+              <b>
+                {current
+                  ? names[current.name] || current.name
+                  : blocked
+                    ? "Needs revision"
+                    : "Checks complete"}{" "}
+                {current?.status === "verifying" ? " · Verifying" : ""}
+              </b>
+              <span>
+                {live
+                  ? "~" + Math.floor(progress) + "% of estimated time"
+                  : blocked
+                    ? "Stopped at " + (names[blocked.name] || blocked.name)
+                    : "100%"}
+              </span>
+            </div>
+            <div
+              className="rail"
+              role="progressbar"
+              aria-label="Estimated run progress"
+              aria-valuenow={Math.floor(progress)}
+            >
+              <div
+                className={live ? "motion" : blocked ? "stopFill" : "okFill"}
+                style={{ width: progress + "%" }}
+              />
+            </div>
+            <div className="scale">
+              <span>{stamp(started)}</span>
+              <span>
+                {live ? "ETA " : ""}
+                {stamp(end)} IST
+              </span>
+            </div>
+          </div>
+          <div className="stageList">
+            {rows.map((r, i) => (
+              <details className="stage" key={r.name}>
+                <summary>
+                  <i
+                    className={
+                      done(r.status)
+                        ? "ok"
+                        : active(r.status)
+                          ? "live"
+                          : r.status === "queued"
+                            ? ""
+                            : "stop"
+                    }
+                  >
+                    {done(r.status) ? "✓" : i + 1}
+                  </i>
+                  <b>{names[r.name] || r.name}</b>
+                  <span>
+                    {r.status}
+                    {r.attempt > 1 ? " · " + r.attempt : ""}
+                  </span>
+                  <div className="mini">
+                    <div
+                      className={active(r.status) ? "motion" : ""}
+                      style={{
+                        backgroundColor: colors[i % 4],
+                        width:
+                          (done(r.status)
+                            ? 100
+                            : Math.min(
+                                99,
+                                (100 *
+                                  (r.elapsed +
+                                    (active(r.status) ? delta : 0))) /
+                                  Math.max(0.01, r.estimate),
+                              )) + "%",
+                      }}
+                    />
+                  </div>
+                  <code>
+                    {r.status === "queued"
+                      ? "~" + clock(r.estimate)
+                      : r.elapsed < 0.01
+                        ? "<1s"
+                        : clock(r.elapsed + (active(r.status) ? delta : 0))}
+                  </code>
+                  <span className="chev">⌄</span>
+                </summary>
+                <section>
+                  <p>
+                    Estimate {r.estimate}s ({r.basis}){" "}
+                    {r.cpu != null && " · CPU " + r.cpu + "s"}{" "}
+                    {r.bytes && " · " + r.bytes.toLocaleString() + " bytes"}
+                  </p>
+                  <pre>{show(r.evidence)}</pre>
+                  {r.failures.length > 0 && (
+                    <>
+                      <b>Failed attempts</b>
+                      {r.failures.map((f, j) => (
+                        <pre key={j}>{f}</pre>
+                      ))}
+                    </>
+                  )}
+                </section>
+              </details>
+            ))}
+          </div>
+        </>
+      )}
       {blocked && (
         <div className="issue" role="alert">
           {blocked.failures.at(-1)}

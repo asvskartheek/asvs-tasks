@@ -201,3 +201,96 @@ class ReviewTest(unittest.TestCase):
             kit.write_bytes(b"edited")
             with self.assertRaises(ValueError):
                 prepare(self.root, kit, self.root / "copy.json")
+
+    def test_revision_dispatch(self):
+        from console.revise import dispatch, timeline
+        from unittest.mock import patch
+
+        with patch("subprocess.Popen") as launch:
+            dispatch(self.root)
+            self.assertFalse(launch.called)
+            decide(
+                self.root,
+                dict(self.action, action="revise", note="Rework the opening", at=2),
+            )
+            dispatch(self.root)
+            dispatch(self.root)
+            self.assertEqual(launch.call_count, 1)
+            self.assertNotIn("Rework the opening", str(launch.call_args))
+            current, history = timeline(self.root)
+            self.assertEqual(current, self.root)
+            self.assertEqual(history[0]["review"]["at"], 2)
+            self.assertEqual(len(history), 1)
+            self.assertEqual(
+                json.loads(
+                    messages(self.root)[5]["updateDataModel"]["value"]["payload"]
+                ),
+                None,
+            )
+
+    def test_only_revisions_start_work(self):
+        from console.revise import dispatch
+        from unittest.mock import patch
+
+        with patch("subprocess.Popen") as launch:
+            for i, action in enumerate(["approve", "reject", "revise"]):
+                decide(
+                    self.root,
+                    dict(self.action, action=action, revision=i, note="Rework"),
+                )
+                if action == "revise":
+                    self.write("final.mp4", "edited")
+                dispatch(self.root)
+                self.assertFalse(launch.called)
+
+    def test_follow_child_and_revoke_original(self):
+        from console.revise import dispatch, timeline, folder
+        import shutil
+        from unittest.mock import patch
+
+        original = decide(
+            self.root, dict(self.action, action="revise", note="Change it")
+        )
+        with patch("subprocess.Popen"):
+            dispatch(self.root)
+        job = folder(self.root, 1, original["version"])
+        child = job / "task" / "runs" / "child"
+        child.mkdir(parents=True)
+        for name in [
+            "state.json",
+            "final.mp4",
+            "speech.zip",
+            "story.json",
+            "cover.jpg",
+            "visual.json",
+            "destinations.json",
+        ]:
+            shutil.copyfile(self.root / name, child / name)
+        self.events[0]["time"] = 2
+        (child / "live.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in self.events)
+        )
+        current, history = timeline(self.root)
+        self.assertEqual(current, child)
+        self.assertEqual(len(history), 1)
+        with self.assertRaises(ValueError):
+            decide(current, self.action)
+        self.assertIsNone(snapshot(current)[1]["decision"])
+
+    def test_worker_refuses_unverified_opening(self):
+        from console.revise import package
+        from unittest.mock import patch
+
+        self.write("source.json", {"sha256": "source"})
+        for passes, hashes in [
+            (False, ["source", self.manifest["sha256"]]),
+            (True, ["source", "wrong-cut"]),
+        ]:
+            self.write(
+                "comparison.json",
+                {"results": {"B": {"meets": passes}}, "hashes": hashes},
+            )
+            with patch("subprocess.run") as runner:
+                with self.assertRaises(ValueError):
+                    package(self.root, self.root, self.root)
+                self.assertFalse(runner.called)

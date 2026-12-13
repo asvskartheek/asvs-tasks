@@ -83,3 +83,12 @@ The checker requires records for flagged names. It cannot authenticate a source 
 
 A blocked result names the failing step. Inspect its events, correct the cause and rerun.
 Verified intermediate files can be reused. A changed verifier rechecks its cached file.
+
+## Directed reel example
+
+The weights.json example uses a fixed storyboard in weights.py and a procedural
+balance renderer. It still requires the independent story, audio, video and visual
+checks. The spoken name Indus needs an approved entry in the private profile.
+Check [Cambridge pronunciation](https://dictionary.cambridge.org/pronunciation/english/indus)
+and listen to the actual output. The local revision worker can provision this
+entry in a temporary copy without changing the original profile.

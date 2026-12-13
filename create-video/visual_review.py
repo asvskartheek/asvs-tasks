@@ -47,14 +47,14 @@ detail) and fix (specific art direction for a weak shot). Never infer unseen mot
 """
 
 
-def judge(request, frames):
+def judge(request, frames, rubric=RUBRIC):
     cfg = profile()
     command = list(cfg.get("vision_agent", cfg["agent"]))
     if "--output-format" in command:
         k = command.index("--output-format")
         del command[k:k+2]
     command.extend(["--input-format","stream-json","--output-format","stream-json","--verbose"])
-    content = [{"type":"text","text":cfg["instructions"]+"\n"+RUBRIC+json.dumps(request)}]
+    content = [{"type":"text","text":cfg["instructions"]+"\n"+rubric+json.dumps(request)}]
     for t, data in frames:
         content.extend([{"type":"text","text":f"{t}s"},
                         {"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":data}}])

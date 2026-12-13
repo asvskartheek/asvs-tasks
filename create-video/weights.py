@@ -1,113 +1,123 @@
 STORY = {
-  "topic": "How four ancient Indus weights can measure thirteen units",
-  "length": 120,
-  "format": "reel",
-  "names": [],
-  "scenes": [
-    {
-      "line": "You've got four stones. Can you weigh out thirteen units of beads?",
-      "shot": 0,
-      "direction": "Tilted bronze balance, red drilled beads below suspended banded cubes, target 13"
-    },
-    {
-      "line": "Here's the catch. These four stones are all you get. You can use each only once.",
-      "shot": 1,
-      "direction": "Four graduated stone cubes rise separately from a carved tray"
-    },
-    {
-      "line": "And all the stones have to sit on the same side of the scale.",
-      "shot": 2,
-      "direction": "Move all four onto a single pan opposite the beads"
-    },
-    {
-      "line": "The clues come from a town in the west of the subcontinent, where people made beads over four thousand years ago.",
-      "shot": 3,
-      "direction": "Brick workshops in sunset silhouette, bead strand crosses the foreground, Lothal in Gujarat"
-    },
-    {
-      "line": "Among the finds were little cubes of stone, some with beautiful stripes running through them.",
-      "shot": 4,
-      "direction": "Cutaway through soil exposes a banded cube among potsherds"
-    },
-    {
-      "line": "If you only found one of these, you might mistake it for a piece from a board game.",
-      "shot": 5,
-      "direction": "Macro rotation of a single stone on a square grid"
-    },
-    {
-      "line": "But weigh a whole collection, and sort the stones from lightest to heaviest. A pattern emerges.",
-      "shot": 6,
-      "direction": "Four banded chert cubes sort into a vertical ladder, enlarging with the cube root of mass"
-    },
-    {
-      "line": "Take one of the smallest weights in the series. Call that one unit.",
-      "shot": 7,
-      "direction": "One cube under a magnifying lens, reveal 1"
-    },
-    {
-      "line": "Two of those would balance the next stone. Double again for four, and once more for eight.",
-      "shot": 8,
-      "direction": "Balance tips then levels comparing one 2 to two 1s, one 4 to two 2s, then 8 against two 4s"
-    },
-    {
-      "line": "That's a pattern archaeologists found in small weights from several towns across the region.",
-      "shot": 9,
-      "direction": "Two rows of matching weights from Harappa and Mohenjo-daro"
-    },
-    {
-      "line": "Let's borrow that pattern for an imaginary sale. The customer wants a certain weight of beads, whatever their size.",
-      "shot": 10,
-      "direction": "Drilled carnelian beads spiral around an enlarged chert weight"
-    },
-    {
-      "line": "Start with the biggest stone. That gets us eight units toward our target of thirteen units. How many more?",
-      "shot": 11,
-      "direction": "Eight lands on pan, comparison against target of thirteen, five missing"
-    },
-    {
-      "line": "Five. There's no stone for five. But look at the two ends of the row.",
-      "shot": 12,
-      "direction": "Remaining 1 2 4 separate, outer stones lift"
-    },
-    {
-      "line": "Bring the four over to the eight. That makes twelve. Add the one, and leave the two behind.",
-      "shot": 13,
-      "direction": "Four lands beside eight, then one on same pan opposite beads. Running totals 8, 12, 13"
-    },
-    {
-      "line": "Eight plus four plus one. Now pour the beads until the beam sits level.",
-      "shot": 14,
-      "direction": "Three weights on left and beads fall on right, beam settles, 8 + 4 + 1 = 13"
-    },
-    {
-      "line": "Here's the clever bit. Take away the eight for a moment.",
-      "shot": 15,
-      "direction": "Eight slides out of the lineup"
-    },
-    {
-      "line": "With just one, two and four, you can make every total from one through seven.",
-      "shot": 16,
-      "direction": "Cycle through seven combinations on the balance, increasing the bead load to match each total"
-    },
-    {
-      "line": "Put the eight back. It gives you eight alone, then nine through fifteen with the others.",
-      "shot": 17,
-      "direction": "Continue weighing out eight through fifteen units with the additional eight stone"
-    },
-    {
-      "line": "Imagine arriving in a distant market and finding familiar weights on somebody else's scale.",
-      "shot": 18,
-      "direction": "Pack cubes in a boat, crossing toward brick skyline"
-    },
-    {
-      "line": "You might never have met the seller. But you could agree on what thirteen meant.",
-      "shot": 19,
-      "direction": "Match cut to a second balance settling on the same three weights and beads"
-    }
-  ],
-  "sources": [
-    "https://asi.nic.in/admin/publications/ePublicationReportsDetails/download/38#page=37",
-    "https://www.harappa.com/blog/cubical-weights",
-    "https://www.harappa.com/sites/default/files/pdf/Kenoyer%202010%20Measuring%20the%20Harappan%20World.pdf#page=12"
-  ]
+    "topic": "How four ancient Indus weights can measure thirteen units",
+    "length": 120,
+    "format": "reel",
+    "names": [
+        "Indus"
+    ],
+    "scenes": [
+        {
+            "line": "You paid for thirteen units. Watch the red bead. Somebody just shortchanged you.",
+            "shot": 0,
+            "direction": "Imaginary sale. Red bead escapes from nine amber beads on the right. The heavier left pan with eight, four and one sinks and right rises."
+        },
+        {
+            "line": "That single bead is gone. How do you prove exactly how much you lost?",
+            "shot": 1,
+            "direction": "Rack focus to an extreme macro of the spinning drilled red bead. Its dark hole expands into the next shot. The scale is now out of focus."
+        },
+        {
+            "line": "Our sale is imaginary. The stone weights are based on real finds from the ancient Indus civilization.",
+            "shot": 2,
+            "direction": "Pull through the drilled hole of the red bead to reveal four graduated stone cubes."
+        },
+        {
+            "line": "Over four thousand years ago, people cut and polished stones into cubes like these.",
+            "shot": 3,
+            "direction": "Reveal finished polished stone as loose dirt falls away from it. Layered grey chert as described by the National Museum."
+        },
+        {
+            "line": "Look at the smallest one beside the largest. How much heavier do you think the big one is?",
+            "shot": 4,
+            "direction": "A macro cut from one small banded cube to the large cube rolling into view beside it, then both drop toward the scale."
+        },
+        {
+            "line": "The easiest way to compare two stones is to give each its own pan.",
+            "shot": 5,
+            "direction": "Two different weights settle into their pans. The beam starts level before release."
+        },
+        {
+            "line": "The left side drops. Add a second small stone on the right. Now they balance.",
+            "shot": 6,
+            "direction": "Heavier cube pulls down the left pan. A matching copy of the right cube drops onto the right pan to level the beam."
+        },
+        {
+            "line": "Call the smaller stone one unit. You just proved the larger one weighs two.",
+            "shot": 7,
+            "direction": "On the level scale lift away one of the small stones to unbalance it then let it fall back."
+        },
+        {
+            "line": "Two ones make two. Two twos make four. Two fours make eight. The weight doubles each time.",
+            "shot": 8,
+            "direction": "Compare one two against two ones, then one four against two twos, then one eight against two fours."
+        },
+        {
+            "line": "So the biggest stone here weighs eight times as much as the smallest.",
+            "shot": 9,
+            "direction": "Eight tiny matching one-unit stones drop in two rows on the right and level the beam against one eight on the left. Visually answer the earlier size question."
+        },
+        {
+            "line": "Back to our purchase. How do we build a thirteen unit weight from this set?",
+            "shot": 10,
+            "direction": "Empty the scale. Fan the four differently sized cubes out below it. Move the eight toward the left pan."
+        },
+        {
+            "line": "Start with the eight. How much more do we need on the left to reach thirteen?",
+            "shot": 11,
+            "direction": "Drop eight into the empty left pan, which dips. The right pan is empty."
+        },
+        {
+            "line": "Five. Now look at the one, two and four. Which would you leave behind?",
+            "shot": 12,
+            "direction": "Look down at 1, 2 and 4 in a row. One and four lift toward the pan in the next shot. Two stays on the bench."
+        },
+        {
+            "line": "Leave the two. Eight plus four makes twelve. Add the one, and you have thirteen.",
+            "shot": 13,
+            "direction": "Add four and one to the eight already on the left. Right pan remains empty."
+        },
+        {
+            "line": "Pour in just the amber beads. Twelve against thirteen. See the left pan hanging lower?",
+            "shot": 14,
+            "direction": "Pour only nine amber beads weighing twelve units into the right pan. Show left pan heavier by one. Red bead held out until finale."
+        },
+        {
+            "line": "Reset both pans for a new experiment. Start with all four weights. Now remove the eight.",
+            "shot": 15,
+            "direction": "New full set balances a fresh pile of fifteen units of beads. Lift away eight. Left pan rises."
+        },
+        {
+            "line": "The other three can make every whole number from one through seven.",
+            "shot": 16,
+            "direction": "Show the weight on the left balancing each pile. The seven combinations are 1, 2, 1+2, 4, 4+1, 4+2, 4+2+1. Hold the first three then accelerate."
+        },
+        {
+            "line": "Bring back the eight. Use it alone, then add those same seven combinations.",
+            "shot": 17,
+            "direction": "Eight stays on left as smaller weights join it in different combinations, matching eight through fifteen units of beads on right."
+        },
+        {
+            "line": "One of each stone, and you can weigh every whole number from one through fifteen.",
+            "shot": 18,
+            "direction": "Hold all four weights balancing fifteen units on the other side. The beam settles."
+        },
+        {
+            "line": "Back to your purchase. One red bead. One missing unit. Watch the beam.",
+            "shot": 19,
+            "direction": "Replay the tipped thirteen against twelve from scene 14. Red bead lands, dropping the amber pile to perfect balance. Hold level to end."
+        }
+    ],
+    "sources": [
+        "https://asi.nic.in/admin/publications/ePublicationReportsDetails/download/38#page=37",
+        "https://www.harappa.com/blog/cubical-weights",
+        "https://www.harappa.com/sites/default/files/pdf/Kenoyer%202010%20Measuring%20the%20Harappan%20World.pdf#page=12",
+        "https://www.harappa.com/slide/weights"
+    ],
+    "evidence": [
+        "Kenoyer, Measuring the Harappan World, p.116 and Table 9.3: chert weights and the first seven doubling denominations at Harappa and Mohenjo-daro.",
+        "Harappa.com, Cubical Weights: sets of cubes in graduated sizes, ratios 1 through 32.",
+        "ASI Lothal excavation report: evidence for cubical stone weights and beads. The sale and bead sizes are hypothetical.",
+        "National Museum description at https://www.harappa.com/slide/weights documents cubical banded grey chert weights."
+    ],
+    "experiment": "Illustrative equal-arm balance. In every sale shot, stones stay on the left and beads on the right. Nine amber beads together weigh twelve units and the single red bead weighs one unit. No claim that historical beads were standardized. The experiment resets with empty pans before pouring."
 }

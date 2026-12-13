@@ -505,3 +505,33 @@ article {
 .textarea {
   background-image: none !important;
 }
+.feedback {
+  padding: 20px 24px;
+  background: white;
+  border-radius: 16px;
+  margin: 16px 0;
+  border: 1px solid #dee4ed;
+}
+.feedback > div {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) auto 3fr;
+  align-items: center;
+  gap: 20px;
+  padding: 10px 0;
+  border-top: 1px solid #edf0f5;
+}
+.feedback > p {
+  font-size: 17px;
+  margin-bottom: 18px;
+}
+.feedback em {
+  text-transform: capitalize;
+}
+@media (max-width: 640px) {
+  .feedback > div {
+    grid-template-columns: 1fr auto;
+  }
+  .feedback > div p {
+    grid-column: 1/-1;
+  }
+}

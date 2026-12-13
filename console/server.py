@@ -204,8 +204,25 @@ def decide(root, data):
         return entry
 
 
+def family(root):
+    if __package__:
+        from .revise import timeline
+    else:
+        from revise import timeline
+    return timeline(root)
+
+
 def messages(root):
-    summary, review = snapshot(root)
+    current, history = family(root)
+    summary, review = snapshot(current)
+    summary["revisions"] = history
+    if (
+        review
+        and review.get("decision")
+        and review["decision"]["action"] == "revise"
+        and history
+    ):
+        review = None
     result = []
     for surface, component, data in [
         ("run", "Run", summary),
@@ -265,6 +282,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == url:
                 return self.send((HERE / file).read_bytes(), mime)
         if self.path.startswith(("/video/", "/cover/")):
+            root, _ = family(root)
             _, review = snapshot(root)
             if review and self.path == "/cover/" + review["version"]:
                 return self.send((root / "cover.jpg").read_bytes(), "image/jpeg")
@@ -295,7 +313,9 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", 0))
             if not 0 < n <= 8192:
                 raise ValueError()
-            self.send(decide(self.server.root, json.loads(self.rfile.read(n))))
+            self.send(
+                decide(family(self.server.root)[0], json.loads(self.rfile.read(n)))
+            )
         except (ValueError, KeyError, TypeError, AttributeError, BlockingIOError):
             self.send(
                 {"error": "Decision invalid or review changed. Check the current cut."},
@@ -308,11 +328,21 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("--port", type=int, default=4817)
     parser.add_argument("--decision", help="Explicit owner decision as JSON")
+    parser.add_argument(
+        "--revisions",
+        action="store_true",
+        help="Process revision requests locally with the configured agent and Modal",
+    )
     args = parser.parse_args()
     if args.decision:
-        print(json.dumps(decide(args.root, json.loads(args.decision))))
+        print(json.dumps(decide(family(args.root)[0], json.loads(args.decision))))
     else:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
         server.root = args.root
         server.host = f"127.0.0.1:{args.port}"
+        if args.revisions:
+            from threading import Thread
+            from revise import watch
+
+            Thread(target=watch, args=(args.root.resolve(),), daemon=True).start()
         server.serve_forever()
