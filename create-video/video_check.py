@@ -11,8 +11,8 @@ from provider import fingerprint, stop
 request=json.loads(Path("input.json").read_text())
 w,h=(720,1280) if request["format"]=="reel" else (1280,720)
 duration=request["length"]
-# Restrict motion evidence to the artwork. The progress bar alone always moves.
-crop="600:500:60:340" if w==720 else "600:500:618:105"
+# Exclude the caption band from motion evidence.
+crop=f"{w}:{h*3//4}:0:0"
 p=subprocess.run([get_ffmpeg_exe(),"-nostdin","-hide_banner","-nostats","-xerror","-threads","1",
                   "-i","final.mp4","-filter_threads","1","-map","0:v:0","-vf",f"crop={crop},scale=128:128",
                   "-threads","1","-f","framemd5","-","-map","0:a:0","-af","aformat=channel_layouts=mono,volumedetect","-f","null","-"],

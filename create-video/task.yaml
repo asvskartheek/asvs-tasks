@@ -35,3 +35,11 @@ steps:
     checks: [codec, requested-aspect, length, frame-count, motion, audio-track, loudness, story-binding]
     estimate_s: 245
     timeout: 700
+  - id: visual-review
+    needs: [render]
+    worker: visual_review.py
+    output: visual.json
+    verify: visual_check.py
+    checks: [render-digest, hook, specificity, composition, progression]
+    estimate_s: 45
+    timeout: 180

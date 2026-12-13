@@ -18,7 +18,8 @@ import time
 
 import yaml
 
-BASE = Path(__file__).resolve().parent
+RUNNER = Path(__file__).resolve()
+BASE = Path(os.environ.get("ASVS_TASK_DIR", RUNNER.parent)).resolve()
 START = time.monotonic()
 PROFILE = None
 EXTRA = []
@@ -159,7 +160,7 @@ def signature(step, common, deps):
 def forecast(spec, obj, root, limit):
     state_path = root / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
-    common = [spec["version"], digest(BASE / "runtime.py"), digest(BASE / "requirements.txt"), obj, EXTRA]
+    common = [spec["version"], digest(RUNNER), digest(BASE / "requirements.txt"), obj, EXTRA]
     ready, steps = {}, []
     for step in spec["steps"]:
         key = step["id"]
@@ -199,7 +200,7 @@ def execute(spec, obj, root, limit, plan):
     state_path = root / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     outputs, events = {}, []
-    common = [spec["version"], digest(BASE / "runtime.py"), digest(BASE / "requirements.txt"), obj, EXTRA]
+    common = [spec["version"], digest(RUNNER), digest(BASE / "requirements.txt"), obj, EXTRA]
 
     def emit(**event):
         events.append(event)
@@ -311,7 +312,7 @@ def main():
         else:
             evidence = None
         return dict(status="ready", contract=spec, probe=evidence)
-    require(args.request, "request JSON required")
+    require(args.request, "request YAML or JSON required")
     request = Path(args.request)
     obj = (yaml.safe_load if request.suffix.lower() in (".yaml", ".yml") else json.loads)(request.read_text())
     validate(spec["inputs"], obj)

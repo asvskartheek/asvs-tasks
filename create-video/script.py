@@ -14,15 +14,21 @@ Length is in seconds. Exactly {n} scenes. Aim for {round(length*2.25)} words TOT
 Begin with an arresting concrete question or observation. Show one mechanism and a satisfying payoff.
 No invented specifics, speculation presented as fact, unverifiable current claims or decorative text.
 Use plain English. Avoid proper names unless essential. Spell out numbers in speech.
-Each scene needs a short heading (max 28 characters), a line of narration, and a clear illustration of THAT line.
-Draw each illustration in a 600 by 500 canvas on deep teal. Use 4-15 shapes in back-to-front order.
-Coordinates are integers in [0,600] horizontally and [0,500] vertically. Keep circles inside bounds.
-Available colors: gold, mint, coral, white, blue, dark. Allowed shapes as JSON arrays:
-["circle",color,cx,cy,radius], ["rect",color,left,top,right,bottom],
-["line",color,x1,y1,x2,y2], ["triangle",color,x1,y1,x2,y2,x3,y3].
-Use diagrams with strong contrast, substantial shapes and meaningful changes between scenes.
-No text in shapes. Example of structure only:
-{{"scenes":[{{"heading":"A small light","line":"Something happens here.","art":[["circle","gold",100,150,40]]}}],"names":[]}}
+Design a visual story specific to this topic. Start in the middle of the action.
+With all captions covered a viewer should still recognize the subject and what changes.
+Plan for a {360 if request["format"]=="reel" else 640} wide by {640 if request["format"]=="reel" else 360} high canvas.
+Reserve the bottom 20% for captions. Use the remaining space boldly. Change shot scale,
+point of view or visual evidence at each cut. Finish by revealing the consequence.
+Draw recognizable silhouettes with distinctive details, occlusion and contrasting shapes.
+Use a coherent bespoke palette of #RRGGBB colors, including a background for each shot.
+No slide titles, generic symbols, counters, UI chrome, filler labels or progress bars.
+Each scene needs a line of narration, background and 5-32 layers in back-to-front order.
+A layer is [kind, "#RRGGBB", start_coordinates, end_coordinates]. Omit end_coordinates
+for static layers. Animate the mechanism itself by moving at least two layers per shot.
+Use integer pixels inside the canvas. The renderer interpolates each coordinate.
+Kinds: circle [cx,cy,radius], rect [left,top,right,bottom], line [x1,y1,x2,y2],
+polygon [x1,y1,x2,y2,x3,y3,...] with 3-16 points. Match start/end point counts.
+Return {{"scenes":[{{"background":"#101725","line":"...","art":[...]}}],"names":[]}}.
 List ALL proper names or terms requiring pronunciation guidance in names (exact spellings present in lines).
 If necessary choose from approved names {json.dumps(list(lexicon))}. Avoid unnecessary jargon.
 Feedback from previous attempt: {os.getenv("TASK_FEEDBACK","none")}"""

@@ -2,7 +2,7 @@
 
 **Task is a proposed primitive for handing work to an agent.** A skill can teach an agent how to do the work. A Task packages the outcome, the limits on execution, and the checks that decide whether an agent can deliver it.
 
-Give a fresh agent one ZIP and a request like this.
+Give a fresh agent the repository, a task directory and a request like this.
 
 > Make an 18-second reel explaining why a shadow grows when a flashlight moves closer. Tell me when you expect to finish. Deliver the verified video and tell me which steps you could reuse.
 
@@ -20,24 +20,21 @@ Each top-level task directory contains a YAML contract, example request, Python 
 | [motion-study](motion-study/) | Seconds and palette | Silent 360×640 H.264 motion study |
 | [summarize](summarize/) | Text | Word and line counts |
 
-## Package a task
+## Run create-video from the repository
 
-Set up the [private voice and agent profile](create-video/#one-time-private-setup) on the receiving host for create-video. For an offline generation example, substitute motion-study throughout.
-
-From the repository root on Linux or macOS with Python 3.10–3.13 and venv, run
+Configure the [private voice and agent profile](create-video/#one-time-private-setup) on the receiving host.
+Use Python 3.10–3.13 with venv on Linux or macOS. Review the scripts before running them.
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r summarize/requirements.txt
-.venv/bin/python pack.py create-video
-unzip create-video.zip -d dist/create-video
-cd dist/create-video
+cd create-video
 sh task onboard
 sh task estimate example.json
 sh task run example.json
 ```
 
-To share a task, send its ZIP and the SHA-256 printed by the packer. The recipient runs the last three commands after host setup in the unpacked directory. Setup requires access to the Python package index. Review scripts before executing. Virtual environments isolate dependencies, and scripts still run with your account permissions.
+Only a passing run can go to a person for review. The final visual check evaluates the actual MP4.
+A failed review withholds output paths and records timestamped revisions in the event log.
+Publishing requires a separate human decision.
 
 ## Finish time
 
@@ -55,4 +52,4 @@ Workers and checks share each step's time allowance across attempts. Changing on
 
 Copy the [summarize](summarize/) directory. Set its ID to the directory name and declare inputs, ordered steps, direct dependencies, unique output filenames, deadlines and attempts in task.yaml. Workers read input.json and copies of declared upstream files in the working directory. Write a nonempty file. A separate verifier reads the candidate and exits zero on success. The packer includes the declared scripts, manifest, dependencies, example, README and shared runner.
 
-Run `.venv/bin/python -m unittest discover -s tests` from the repository root for the prototype's regression suite.
+After onboarding, run `create-video/.venv/bin/python -m unittest discover -s tests` from the repository root for the prototype's regression suite.
