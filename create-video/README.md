@@ -74,7 +74,8 @@ The checker requires records for flagged names. It cannot authenticate a source 
 4. Modal renders and mixes the MP4. A single-threaded local decode checks stream formats,
    dimensions, 24 fps, frame count, diagram motion, audio duration, loudness and upstream hashes.
 
-5. A fresh vision agent reviews 13 decoded frames including the opening, intermediate shots and payoff.
+5. A fresh vision agent reviews at least 13 decoded frames including the opening, intermediate shots and payoff.
+   For videos over a minute, the reviewer also sees intermediate samples every four seconds.
    Each of the opening hook, topic specificity, composition and visual progression must score at least
    3/4. A generic but competent execution scores 2. Each rating needs timestamped evidence.
    The verifier binds the report to the exact video digest. A passing run includes `outputs.visual-review`.

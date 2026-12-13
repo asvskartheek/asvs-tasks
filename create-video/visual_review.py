@@ -15,6 +15,9 @@ def samples(request):
     duration = request["length"]
     # Include the opening, a sequence within the hook, and the payoff.
     times = sorted({0, .75, 1.5, duration-.5, *[round(duration*i/10, 2) for i in range(1,10)]})
+    # Retain every baseline sample and inspect the intervening shots on longer cuts.
+    if duration > 60:
+        times = sorted(set(times).union(range(3, duration, 4)))
     for t in times:
         image = subprocess.run([
             get_ffmpeg_exe(), "-nostdin", "-loglevel", "error", "-threads", "1",

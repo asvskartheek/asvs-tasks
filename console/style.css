@@ -147,28 +147,296 @@ span[data-status="failed"] {
     padding: 16px;
   }
 }
-.timeline {
-  padding: 24px;
+body {
+  background: #f3f5f9;
+  color: #182139;
+  font:
+    15px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main {
+  max-width: 1020px;
+}
+nav,
+nav strong,
+nav span,
+.brand,
+.trackHead,
+.scale {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+nav,
+.trackHead,
+.scale {
+  justify-content: space-between;
+}
+nav {
+  padding-bottom: 18px;
+  border-bottom: 1px solid #d9dee8;
+}
+nav strong {
+  font-size: 19px;
+  letter-spacing: -0.7px;
+}
+nav span {
+  color: #56637a;
+  font-size: 14px;
+}
+.brand {
+  background: #4f5ede;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  gap: 3px;
+  justify-content: center;
+}
+.brand i {
+  width: 3px;
   background: white;
+  height: 16px;
+  border-radius: 4px;
+}
+.brand i:first-child {
+  height: 8px;
+}
+.brand i:last-child {
+  height: 12px;
+}
+em,
+.stage i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 13px system-ui;
+  padding: 6px 13px;
+  border-radius: 20px;
+  background: #eef0f5;
+}
+.live {
+  background: #e0e7ff !important;
+  color: #3a48c8;
+}
+.live:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 6px;
+  animation: pulse 1s alternate infinite;
+}
+.stage i.live:before {
+  display: none;
+}
+.ok {
+  background: #ddf5eb !important;
+  color: #087154;
+}
+.stop {
+  background: #ffe8df !important;
+  color: #a2391d;
+}
+h1 {
+  font-size: clamp(24px, 3vw, 34px);
+  margin: 26px 0;
+  letter-spacing: -1px;
+}
+.heroRun {
+  background: #151f37;
+  color: white;
+  padding: 26px 32px 22px;
+  border-radius: 18px;
+  box-shadow: 0 5px 16px #141f3710;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 20px;
+}
+.metrics > div + div {
+  border-left: 1px solid #3d4760;
+  padding-left: 32px;
+}
+.metrics small,
+.scale,
+.trackHead span {
+  font: 500 13px system-ui;
+  color: #bdc8df;
+}
+.metrics strong {
+  font-size: clamp(25px, 4vw, 48px);
+  line-height: 1.15;
+  letter-spacing: -1.5px;
+}
+.metrics > div:first-child strong {
+  color: #97e5dc;
+}
+.trackHead {
+  margin: 26px 0 10px;
+}
+.rail,
+.mini {
+  height: 16px;
+  background: #35415c;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.rail div,
+.mini div {
+  height: 100%;
+  border-radius: 10px;
+  transition: width 0.35s linear;
+}
+.motion {
+  background-color: #6d80ff;
+  background-image: repeating-linear-gradient(
+    115deg,
+    #ffffff38 0 8px,
+    transparent 8px 16px
+  );
+  background-size: 35.3px 100%;
+  animation: run 1s linear infinite;
+}
+.okFill {
+  background: #64d7bd;
+}
+.stopFill {
+  background: #ff9874;
+}
+@keyframes run {
+  to {
+    background-position: 35.3px 0;
+  }
+}
+@keyframes pulse {
+  to {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+  }
+}
+.scale {
+  margin-top: 7px;
+}
+.stageList,
+.history {
+  margin: 18px 0;
+  background: white;
+  border-radius: 16px;
+  border: 1px solid #e0e4ed;
+  padding: 4px 24px;
+}
+.stage,
+.history details {
+  padding: 0;
+  border-top: 1px solid #e5e9f1;
+}
+.stage:first-child {
+  border: 0;
+}
+.stage summary,
+.history details summary {
+  display: grid;
+  grid-template-columns: 30px 1.2fr 1fr 2fr 58px 15px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+}
+.stage i {
+  width: 27px;
+  height: 27px;
+  padding: 0;
+}
+.stage span,
+.history span {
+  color: #63718c;
+  text-transform: capitalize;
+  font-size: 14px;
+}
+.stage code,
+.history code:last-child {
+  text-align: right;
+}
+.stage section,
+.history p {
+  padding: 8px 16px;
+  background: #f6f8fc;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.mini {
+  height: 7px;
+  background: #eff1f6;
+}
+.issue {
+  padding: 16px 20px;
+  background: #ffefe7;
+  color: #903917;
   border-radius: 12px;
 }
-.timing {
-  display: grid;
-  grid-template-columns: 1fr 3fr 1fr;
-  gap: 16px;
-  align-items: center;
-  margin: 18px 0;
+.history > summary {
+  padding: 14px 0;
+  font-weight: bold;
 }
-meter {
-  width: 100%;
-  height: 20px;
+.history details summary {
+  grid-template-columns: 85px 90px 1fr 55px;
+  padding: 10px 0;
 }
-@media (max-width: 600px) {
-  .timing {
-    grid-template-columns: 1fr 1fr;
+.gantt {
+  height: 14px;
+  position: relative;
+  background: #f4f6fa;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.gantt i {
+  position: absolute;
+  height: 100%;
+}
+@media (max-width: 680px) {
+  .heroRun {
+    padding: 15px;
   }
-  .timing meter {
+  .metrics {
+    gap: 6px;
+  }
+  .metrics small,
+  .scale,
+  .trackHead span {
+    font-size: 11px;
+  }
+  .metrics > div + div {
+    padding-left: 10px;
+  }
+  .metrics strong {
+    font-size: 23px;
+  }
+  .stageList,
+  .history {
+    padding: 3px 12px;
+  }
+  .stage summary {
+    grid-template-columns: 26px 1fr 80px 44px;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .stage .mini {
     grid-column: 1/-1;
     grid-row: 2;
+  }
+  .chev {
+    display: none;
+  }
+  .history details summary {
+    grid-template-columns: 70px 60px 1fr 44px;
+    gap: 6px;
   }
 }

@@ -97,7 +97,13 @@ def encode(story, speech, stamp):
                 for j in range(23):
                     v=.06+.039*j
                     points=[at(u/18,v+.029*sin(u/4+j*.15)+.017*cos(u/2)) for u in range(19)]
-                    c=['#35434e','#856753'][i] if j%6<4 else ['#849199','#f4ddb0'][i]
+                    dark,light={
+                        1:(['#35434e','#856753'],['#849199','#f4ddb0']),
+                        2:(['#603224','#a0532e'],['#b4744a','#f7c592']),
+                        4:(['#163e43','#357775'],['#64989c','#a8d1bc']),
+                        8:(['#3f3341','#876755'],['#a58680','#f1c49a'])
+                    }[m]
+                    c=(dark if (j+int(m))%7<4 else light)[i]
                     line(points,c,max(1,int(r*.024*(1+j%3))))
                 # Broken mineral veins and small pits in the polished faces.
                 grain=random.Random(i+int(m)*7)
@@ -151,10 +157,14 @@ def encode(story, speech, stamp):
                         rock(x+71,base-63-191*(1-fill),pair,1.27)
                 elif side<0 and shot in (0,11):
                     rock(x,base-109-154*(1-load),8,1.78,.78)
+                elif side<0 and shot in (13,14,19):
+                    for j,m in enumerate(masses):
+                        fall=160*(1-ease((t-[0,.28,.62][j])*6)) if shot==13 else 0
+                        rock(x,base-[76,192,276][j]-fall,m,1.32,.76)
                 elif side<0:
                     for j,m in enumerate(masses):
                         z=[-77,24,101,61][j]
-                        fall = 187*(1-ease((t-[0,.28,.62][j])*6)) if shot==13 else 0
+                        fall = 0
                         if shot in (2,11,14,16,17):
                             fall = 194*(1-ease((load-j*.16)*3.1))
                         rock(x+z,base-[55,45,30,117][j]-fall,m,.94)
@@ -185,24 +195,9 @@ def encode(story, speech, stamp):
             for j in range(11):
                 bead(52+j*61,963+14*cos(j*.85+3*t),13)
         if shot==0:
-            # Tight insert of the suspended pan, then cut wide on impact.
-            if t < .32:
-                u=ease(t/.17)
-                y=761+117*ease((t-.17)*7)
-                for x in (56,664):
-                    line((360,-150,x,y),'#c98945',13)
-                    line((360,-150,x+5,y),ivory,3)
-                oval((45,y-62,675,y+65),'#94411e',gold,7)
-                rock(360,y-191-268*(1-u),8,3.05,.53+.33*u)
-                d.pieslice((45,y-117,675,y+117),0,180,'#dc7436')
-                for i in range(6):
-                    d.arc((45,y-117+i*12,675,y+117-i*12),5,175,gold,5)
-                for i in range(13):
-                    bead(68+i*48,y-5+24*sin(i*pi/12),22)
-                text(360,113,'13 units?',82,gold)
-            else:
-                text(360,146,'13 units?',90,gold)
-                balance(.23+.16*cos(21*t)*(1-t),[8],1)
+            text(360,152,'13 units?',92,gold)
+            load=ease(t*6)
+            balance(.48-.29*ease((t-.13)*7)+.055*sin(24*t)*(1-t),[8],1)
         elif shot==13:
             load=min(1,t*1.2)
             n=1+int(t>.28)+int(t>.62)
@@ -268,6 +263,14 @@ def encode(story, speech, stamp):
                 text(360,168,'1 unit',80,gold)
                 d.arc((83,276,637,830),0,360,gold,9)
                 line((549,755,688,913),gold,29)
+        elif shot==1:
+            text(360,113,'Indus weights',62,gold)
+            for j,m in enumerate([1,2,4,8]):
+                y=245+185*j
+                x=144+119*j
+                d.rounded_rectangle((x-104,y+68,x+112,y+94),8,'#984522',gold,3)
+                rock(x,y-128*(1-ease(3*t-j*.54)),m,1.66,.32+t*.64)
+                text(x+146 if j<2 else x-168,y,m,69,gold)
         elif shot in (6,15):
             for j,m in enumerate([1,2,4,8]):
                 y=181+j*209
@@ -291,8 +294,6 @@ def encode(story, speech, stamp):
             balance(.19*(1-ease(load*1.55)),masses,1)
         else:
             vals=[1,2,4] if shot==12 else [1,2,4,8]
-            if shot==1:
-                text(360,148,'Indus weights',62,gold)
             if shot==9:
                 text(360,223,'Harappa')
                 text(360,623,'Mohenjo-daro')
@@ -301,9 +302,6 @@ def encode(story, speech, stamp):
             for j,m in enumerate(vals):
                 x=360+(j-(len(vals)-1)/2)*154
                 y=553
-                if shot==1:
-                    d.rounded_rectangle((x-75,639,x+75,802),21,'#61331e',gold,3)
-                    y=724-410*ease(t*2-j*.28)
                 if shot==9:
                     rock(x,410,m,1,.45+t*.5)
                     text(x,531,m,43,gold)
@@ -311,11 +309,8 @@ def encode(story, speech, stamp):
                 if shot==12 and m!=2:
                     y-=146*t
                     oval((x-86,y-86,x+86,y+86),outline=gold,width=4)
-                rock(x,y,m,1.28 if shot==1 else 1.03,.35+t*.55)
-                if shot==1:
-                    text(x,879,m,66,gold)
-                else:
-                    text(x,y+133,m,49,gold)
+                rock(x,y,m,1.03,.35+t*.55)
+                text(x,y+133,m,49,gold)
         return im
 
     def stage_scale(scene):

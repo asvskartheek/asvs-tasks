@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import time
+from statistics import median
 
 HERE = Path(__file__).resolve().parent
 CATALOG = "https://asvs-tasks.invalid/catalog/task-v1.json"
@@ -47,6 +48,22 @@ def snapshot(root):
         if "step" not in events[-1] and len(events) > start + 1
         else time.time()
     ) - first["time"]
+    attempts = []
+    for e in events:
+        if e["status"] == "started":
+            attempts.append(dict(start=e["time"], status="running", stages=[]))
+        elif "step" not in e:
+            attempts[-1].update(status=e["status"], end=e["time"])
+        elif e["status"] == "running":
+            attempts[-1]["stages"].append(
+                dict(name=e["step"], start=e["time"], status="running")
+            )
+        else:
+            stage = attempts[-1]["stages"]
+            if stage and stage[-1]["name"] == e["step"]:
+                stage[-1].update(status=e["status"], reason=e.get("reason"))
+                if e["status"] != "verifying":
+                    stage[-1]["end"] = e["time"]
     rows = []
     remaining = 0
     for plan in first["forecast"]["steps"]:
@@ -58,8 +75,15 @@ def snapshot(root):
         if history:
             end = time.time() if status in ("running", "verifying") else last["time"]
             duration = end - history[0]["time"]
+        samples = [
+            e["seconds"]
+            for e in events[:start]
+            if e.get("step") == name and e["status"] == "passed" and "seconds" in e
+        ]
+        observed = plan.get("mode") == "generate" and len(samples) >= 2
+        estimate = round(median(samples[-5:]), 1) if observed else plan["seconds"]
         if status not in PASS:
-            remaining += max(0, plan["seconds"] - duration)
+            remaining += max(0, estimate - duration)
         evidence = last.get("evidence") or (
             state.get(name, {}).get("evidence") if status == "reused" else None
         )
@@ -68,8 +92,8 @@ def snapshot(root):
                 name=name,
                 status=status,
                 elapsed=round(duration, 2),
-                estimate=plan["seconds"],
-                basis=plan["basis"],
+                estimate=estimate,
+                basis="recent runs" if observed else plan["basis"],
                 attempt=last.get("attempt", 1) if history else 0,
                 bytes=last.get("bytes"),
                 cpu=last.get("child_cpu_s"),
@@ -88,6 +112,10 @@ def snapshot(root):
         elapsed=round(elapsed, 1),
         remaining=round(remaining) if status in ("running", "started") else None,
         rows=rows,
+        attempts=attempts,
+        started=first["time"],
+        now=time.time(),
+        deadline=first["forecast"].get("deadline"),
     )
     review = None
     if status == "passed" and all(row["status"] in PASS for row in rows):
@@ -224,6 +252,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") != self.server.host:
             return self.send_error(403)
         root = self.server.root
+        if self.path == "/favicon.ico":
+            return self.send(b"", status=204)
         if self.path == "/messages":
             return self.send(messages(root))
         for url, file, mime in [

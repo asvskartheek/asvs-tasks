@@ -9,7 +9,10 @@ Start the task first so the run folder exists. The authored example uses
 The server reads live.jsonl as the runner writes it. Each attempt includes the worker and verifier.
 Expand a stage for its forecast basis, child CPU time, evidence and prior failures.
 CPU is measured on the host. The remaining time sums outstanding estimates less elapsed work,
-with zero remaining for an overdue step. Reused evidence comes from state.json.
+with zero remaining for an overdue step. After two successful generations for the same request
+and step, the console uses the median of up to five recent durations, including earlier code
+revisions. The original runner forecast stays in live.jsonl. The running bar measures time
+against that estimate. Only a verified result can reach 100 percent. Reused evidence comes from state.json.
 The server emits two A2UI 1.0 surfaces. Run and Review use a local React catalog with dynamic
 JSON string bindings. The browser applies only updateDataModel after initial mount.
 Polling every two seconds preserves playback and edits. Decision submission uses local HTTP.

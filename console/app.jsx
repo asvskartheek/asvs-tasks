@@ -14,86 +14,264 @@ const show = (value) => {
     return value
   }
 }
-function Run({ title, status, elapsed, remaining, rows }) {
+const done = (s) => ["passed", "rechecked", "reused"].includes(s)
+const active = (s) => ["running", "verifying"].includes(s)
+const stamp = (s) =>
+  new Date(s * 1000).toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour12: false,
+  })
+const names = {
+  script: "Script",
+  voice: "Narration",
+  render: "Render",
+  "visual-review": "Visual review",
+}
+const colors = ["#8899bc", "#36afad", "#5262ec", "#c085f0"]
+function Run({
+  title,
+  status,
+  elapsed,
+  remaining,
+  rows,
+  attempts = [],
+  started,
+  now,
+  deadline,
+}) {
+  const [delta, tick] = useState(0)
+  const live = remaining != null
+  React.useEffect(() => {
+    tick(0)
+    if (!live) return
+    const since = performance.now()
+    const id = setInterval(
+      () => tick(Math.min(3, (performance.now() - since) / 1000)),
+      200,
+    )
+    return () => clearInterval(id)
+  }, [now, live])
+  const current = rows.find((r) => active(r.status))
+  const blocked = rows.find((r) =>
+    ["failed", "timeout", "check_failed"].includes(r.status),
+  )
+  const seconds = elapsed + delta
+  const left = Math.max(0, remaining - delta)
+  const over = current && current.elapsed + delta > current.estimate
+  const progress =
+    status === "passed"
+      ? 100
+      : Math.min(
+          99,
+          (100 * seconds) /
+            Math.max(
+              0.01,
+              seconds +
+                (live
+                  ? left
+                  : rows
+                      .filter((r) => !done(r.status))
+                      .reduce((t, r) => t + r.estimate, 0)),
+            ),
+        )
+  const latest = attempts.at(-1)
+  const total = (a) => Math.max(0, (a.end ?? now + delta) - a.start)
+  const longest = Math.max(1, ...attempts.map(total))
+  const end = live ? now + remaining : started + elapsed
   return (
-    <section>
-      <header>
-        <strong>Task Console</strong>
+    <section className="dashboard">
+      <nav>
+        <strong>
+          <i className="brand">
+            <i />
+            <i />
+            <i />
+          </i>
+          Task Console
+        </strong>
         <span>
-          {status} · {clock(elapsed)} elapsed{" "}
-          {remaining != null &&
-            (remaining
-              ? " · ~" + clock(remaining) + " left"
-              : " · estimate exceeded")}
+          Run {String(attempts.length).padStart(2, "0")}{" "}
+          <em className={live ? "live" : blocked ? "stop" : "ok"}>
+            {live ? "Running" : blocked ? "Blocked" : "Verified"}
+          </em>
         </span>
-      </header>
+      </nav>
       <h1>{title}</h1>
-      <div className="stepsGrid">
-        {rows.map((r) => (
-          <details key={r.name}>
+      <div className="heroRun">
+        <div className="metrics">
+          <div>
+            <small>
+              {live ? "Estimated finish" : blocked ? "Stopped" : "Finished"} ·
+              IST
+            </small>
+            <strong>{over ? "Over estimate" : stamp(end)}</strong>
+          </div>
+          <div>
+            <small>Elapsed</small>
+            <strong>{clock(seconds)}</strong>
+          </div>
+          <div>
+            <small>{live ? "Time left" : "Steps verified"}</small>
+            <strong>
+              {live
+                ? over
+                  ? "Updating"
+                  : clock(left)
+                : rows.filter((r) => done(r.status)).length +
+                  " / " +
+                  rows.length}
+            </strong>
+          </div>
+        </div>
+        <div className="trackHead">
+          <b>
+            {current
+              ? names[current.name] || current.name
+              : blocked
+                ? "Needs revision"
+                : "Checks complete"}{" "}
+            {current?.status === "verifying" ? " · Verifying" : ""}
+          </b>
+          <span>
+            {live
+              ? "~" + Math.floor(progress) + "% of estimated time"
+              : blocked
+                ? "Stopped at " + (names[blocked.name] || blocked.name)
+                : "100%"}
+          </span>
+        </div>
+        <div
+          className="rail"
+          role="progressbar"
+          aria-label="Estimated run progress"
+          aria-valuenow={Math.floor(progress)}
+        >
+          <div
+            className={live ? "motion" : blocked ? "stopFill" : "okFill"}
+            style={{ width: progress + "%" }}
+          />
+        </div>
+        <div className="scale">
+          <span>{stamp(started)}</span>
+          <span>
+            {live ? "ETA " : ""}
+            {stamp(end)} IST
+          </span>
+        </div>
+      </div>
+      <div className="stageList">
+        {rows.map((r, i) => (
+          <details className="stage" key={r.name}>
             <summary>
-              <b>{r.name}</b>
-              <span data-status={r.status}>{r.status}</span>
-              <small>
+              <i
+                className={
+                  done(r.status)
+                    ? "ok"
+                    : active(r.status)
+                      ? "live"
+                      : r.status === "queued"
+                        ? ""
+                        : "stop"
+                }
+              >
+                {done(r.status) ? "✓" : i + 1}
+              </i>
+              <b>{names[r.name] || r.name}</b>
+              <span>
+                {r.status}
+                {r.attempt > 1 ? " · " + r.attempt : ""}
+              </span>
+              <div className="mini">
+                <div
+                  className={active(r.status) ? "motion" : ""}
+                  style={{
+                    backgroundColor: colors[i % 4],
+                    width:
+                      (done(r.status)
+                        ? 100
+                        : Math.min(
+                            99,
+                            (100 *
+                              (r.elapsed + (active(r.status) ? delta : 0))) /
+                              Math.max(0.01, r.estimate),
+                          )) + "%",
+                  }}
+                />
+              </div>
+              <code>
                 {r.status === "queued"
-                  ? "Queued"
+                  ? "~" + clock(r.estimate)
                   : r.elapsed < 0.01
-                    ? "<0.01s"
-                    : r.elapsed + "s"}{" "}
-                {r.attempt > 1 && " · attempt " + r.attempt}
-                {r.failures.length > 0 &&
-                  " · " +
-                    r.failures.length +
-                    (r.failures.length === 1
-                      ? " failed attempt"
-                      : " failed attempts")}
-              </small>
+                    ? "<1s"
+                    : clock(r.elapsed + (active(r.status) ? delta : 0))}
+              </code>
+              <span className="chev">⌄</span>
             </summary>
-            <p>
-              Estimate {r.estimate}s ({r.basis}){" "}
-              {r.cpu != null && " · CPU " + r.cpu + "s"}{" "}
-              {r.bytes && " · " + r.bytes.toLocaleString() + " bytes"}
-            </p>
-            <pre>{show(r.evidence)}</pre>
-            {r.failures.length > 0 && (
-              <>
-                <b>Failed attempts</b>
-                {r.failures.map((f, i) => (
-                  <pre key={i}>{f}</pre>
-                ))}
-              </>
-            )}
+            <section>
+              <p>
+                Estimate {r.estimate}s ({r.basis}){" "}
+                {r.cpu != null && " · CPU " + r.cpu + "s"}{" "}
+                {r.bytes && " · " + r.bytes.toLocaleString() + " bytes"}
+              </p>
+              <pre>{show(r.evidence)}</pre>
+              {r.failures.length > 0 && (
+                <>
+                  <b>Failed attempts</b>
+                  {r.failures.map((f, j) => (
+                    <pre key={j}>{f}</pre>
+                  ))}
+                </>
+              )}
+            </section>
           </details>
         ))}
       </div>
-      {status !== "passed" && (
-        <section className="timeline">
-          <h2>Elapsed / estimate</h2>
-          {rows.map((r) => (
-            <div className="timing" key={r.name}>
-              <b>{r.name}</b>
-              <meter
-                aria-label={r.name + " seconds"}
-                min={0}
-                max={Math.max(0.01, r.estimate, r.elapsed)}
-                value={r.elapsed}
-              />
-              <code>
-                {r.elapsed.toFixed(1)} / {r.estimate}s
-              </code>
-            </div>
-          ))}
-          {rows
-            .filter((r) =>
-              ["failed", "timeout", "check_failed"].includes(r.status),
-            )
-            .map((r) => (
-              <p role="alert" key={r.name}>
-                {r.failures.at(-1)}
-              </p>
-            ))}
-        </section>
+      {blocked && (
+        <div className="issue" role="alert">
+          {blocked.failures.at(-1)}
+        </div>
       )}
+      <details className="history" open={status !== "passed"}>
+        <summary>Run history · {attempts.length}</summary>
+        {attempts
+          .slice()
+          .reverse()
+          .map((a, i) => (
+            <details key={a.start}>
+              <summary>
+                <code>{stamp(a.start)}</code>
+                <span>{a.status}</span>
+                <div className="gantt">
+                  {a.stages.map((s, j) => (
+                    <i
+                      key={j}
+                      title={
+                        (names[s.name] || s.name) +
+                        " · " +
+                        s.status +
+                        " · " +
+                        clock(total(s))
+                      }
+                      style={{
+                        left: ((s.start - a.start) / longest) * 100 + "%",
+                        width: Math.max(0.3, (total(s) / longest) * 100) + "%",
+                        backgroundColor:
+                          colors[rows.findIndex((r) => r.name === s.name) % 4],
+                      }}
+                    />
+                  ))}
+                </div>
+                <code>{clock(total(a))}</code>
+              </summary>
+              {a.stages.map((s, j) => (
+                <p key={j}>
+                  <b>{names[s.name] || s.name}</b> · {s.status} ·{" "}
+                  {clock(total(s))} {s.reason}
+                </p>
+              ))}
+            </details>
+          ))}
+      </details>
     </section>
   )
 }
