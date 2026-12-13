@@ -1000,7 +1000,10 @@ function Analysis({ cycles, revisions }) {
     <details className="analysis learning" open={!!pending}>
       <summary>
         Iteration reviews ·{" "}
-        {pending ? "Analysis due at #" + pending.last : "Next at #" + next}
+        {pending
+          ? (pending.diagnosis ? "Error analysis · #" : "Analysis due at #") +
+            pending.last
+          : "Next at #" + next}
       </summary>
       {plateau && (
         <p>
@@ -1013,7 +1016,7 @@ function Analysis({ cycles, revisions }) {
       )}
       {!!previews.length && (
         <details>
-          <summary>Storyboard previews · {previews.length}</summary>
+          <summary>Preview attempts · {previews.length}</summary>
           {previews.map((p, i) => (
             <details key={p.start}>
               <summary>
@@ -1048,6 +1051,40 @@ function Analysis({ cycles, revisions }) {
                 (c.last - c.first + 1)
               : c.verified + " verified"}
           </summary>
+          {c.diagnosis && (
+            <section>
+              {c.diagnosis.findings.map((f) => (
+                <p key={f.title}>
+                  <b>{f.title}</b> {f.detail}
+                </p>
+              ))}
+              <p>
+                <b>Next test</b> {c.diagnosis.test}
+              </p>
+            </section>
+          )}
+          {c.profile?.reviews > 0 && (
+            <details>
+              <summary>
+                Evidence · {c.profile.reviews} scored reviews ·{" "}
+                {c.profile.patterns} distinct score sets
+              </summary>
+              <p>
+                {Object.entries(c.profile.variants)
+                  .map(([name, n]) => topic(name) + " × " + n)
+                  .join(" · ")}{" "}
+                distinct files
+              </p>
+              {c.profile.cited.map((x) => (
+                <p key={x.iteration + x.name}>
+                  <b>
+                    #{x.iteration} · {x.name} {x.at != null ? clock(x.at) : ""}
+                  </b>{" "}
+                  {x.evidence}
+                </p>
+              ))}
+            </details>
+          )}
           {c.review ? (
             <>
               <p>{c.review.diagnosis}</p>
@@ -1059,7 +1096,11 @@ function Analysis({ cycles, revisions }) {
               </p>
             </>
           ) : (
-            <p>Retries paused for diagnosis, a change and a test.</p>
+            <p>
+              {c.diagnosis
+                ? "Retries paused pending a strategy change."
+                : "Retries paused for diagnosis, a change and a test."}
+            </p>
           )}
           <p>
             {Object.entries(c.stages)

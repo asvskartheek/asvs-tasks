@@ -345,3 +345,28 @@ class Observations(unittest.TestCase):
             local.assert_called_once()
             judge.assert_called_once()
             self.assertFalse(lines(self.root / "previews.jsonl")[-1]["ready"])
+
+    def test_spoiler_is_a_code_failure_before_models(self):
+        import copy
+        from observations import cascade
+        from lessons import prior_checks
+        from weights import STORY
+        from unittest.mock import Mock
+
+        prior_checks(STORY)
+        for line in ("Set the two aside.", "Take four plus one.", "Leave out the 2."):
+            script = copy.deepcopy(STORY)
+            script["scenes"][10]["line"] = line
+            d1, agent = Mock(), Mock()
+            with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code.*solution"):
+                cascade(lambda: prior_checks(script), d1, agent)
+            d1.assert_not_called()
+            agent.assert_not_called()
+
+    def test_answer_timing(self):
+        from render import purchase_timing, check_reveal
+
+        check_reveal(purchase_timing())
+        for moves in ((11.04, 12.70, 12.95), (11, 13, 13.7)):
+            with self.assertRaisesRegex(SystemExit, "LOOPBACK.*Code"):
+                check_reveal(dict(answer=13, moves=moves))

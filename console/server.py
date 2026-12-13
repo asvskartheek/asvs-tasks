@@ -467,7 +467,11 @@ def task_summary(root):
     if state in ("Needs attention", "Revision requested") and any(
         not r["review"] for r in summary["cycles"]
     ):
-        state = "Analysis due"
+        state = (
+            "Paused after analysis"
+            if all(c.get("diagnosis") for c in summary["cycles"] if not c["review"])
+            else "Analysis due"
+        )
     stages = [s for a in attempts for s in a["stages"]]
     delivery = progress(decision, lines(current / "delivery.jsonl"))
     if delivery and all(e["status"] == "verified" for e in delivery.values()):

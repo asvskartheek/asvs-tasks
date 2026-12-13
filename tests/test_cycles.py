@@ -73,3 +73,40 @@ class Analysis(unittest.TestCase):
                 require_analysis(overview(root, attempts))
             attempts[-1]["stages"] = []
             self.assertFalse(overview(root, attempts))
+
+    def test_error_analysis_is_not_clearance(self):
+        from console.cycles import error_profile
+
+        rows = [
+            dict(
+                iteration=i,
+                stages=[
+                    dict(name="render", sha256=str(i)),
+                    dict(
+                        name="visual-review",
+                        observations=[
+                            dict(
+                                method="Agent",
+                                scores=[
+                                    dict(
+                                        name="Composition",
+                                        score=2,
+                                        minimum=3,
+                                        status="failed",
+                                        at=63,
+                                        evidence="Pan",
+                                    )
+                                ],
+                            )
+                        ],
+                    ),
+                ],
+            )
+            for i in range(3)
+        ]
+        result = error_profile(rows)
+        self.assertEqual(result["variants"]["render"], 3)
+        self.assertEqual(result["patterns"], 1)
+        self.assertEqual(len(result["cited"]), 3)
+        with self.assertRaises(ValueError):
+            require_analysis([dict(first=1, last=3, diagnosis=result, review=None)])

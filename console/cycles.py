@@ -5,6 +5,38 @@ from pathlib import Path
 import hashlib, json, re, sys, time
 
 
+def error_profile(attempts):
+    """Separate input changes, score changes and localized evidence."""
+    identities = {}
+    ratings = []
+    cited = []
+    for attempt in attempts:
+        for stage in attempt["stages"]:
+            if stage.get("sha256"):
+                identities.setdefault(stage["name"], set()).add(stage["sha256"])
+            for obs in stage.get("observations", []):
+                scores = obs.get("scores") or []
+                if not scores:
+                    continue
+                ratings.append(tuple(sorted((s["name"], s["score"]) for s in scores)))
+                for score in scores:
+                    if score.get("status") == "failed":
+                        cited.append(
+                            dict(
+                                iteration=attempt["iteration"],
+                                name=score["name"],
+                                at=score.get("at"),
+                                evidence=score.get("evidence"),
+                            )
+                        )
+    return dict(
+        variants={k: len(v) for k, v in identities.items()},
+        reviews=len(ratings),
+        patterns=len(set(ratings)),
+        cited=cited,
+    )
+
+
 def window(attempts):
     counts = Counter()
     shots = Counter()
@@ -70,6 +102,7 @@ def window(attempts):
         ).encode()
     ).hexdigest()
     return dict(
+        profile=error_profile(attempts),
         id=digest,
         first=attempts[0]["iteration"],
         last=attempts[-1]["iteration"],
@@ -139,6 +172,19 @@ def overview(root, attempts):
                     result[-1] = report
                 if report["review"]:
                     break
+    # An investigation is evidence, never a decision to resume.
+    audit = root / "diagnoses.jsonl"
+    if audit.exists():
+        findings = {
+            r["id"]: r
+            for r in (
+                json.loads(line)
+                for line in audit.read_text().splitlines(True)
+                if line.endswith("\n")
+            )
+        }
+        for report in result:
+            report["diagnosis"] = findings.get(report["id"])
     return result
 
 

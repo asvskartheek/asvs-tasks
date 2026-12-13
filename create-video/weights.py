@@ -57,9 +57,9 @@ STORY = {
             "direction": "Use the balance to check the largest weight on the left against eight copies of the one-unit weight on the right. Stack the copies in two rows of four and settle the beam."
         },
         {
-            "line": "Let's weigh your purchase from scratch. Set the two aside. We're going to make thirteen.",
+            "line": "Let's weigh your purchase from scratch. Which stone stays behind? We're going to make thirteen.",
             "shot": 10,
-            "direction": "Return to the beginning of the transaction. Four graduated cubes on the workbench. Slide the two away from the viewer. Move the eight, four and one toward the empty balance."
+            "direction": "Return to the beginning of the transaction. Four graduated cubes on the workbench. Show all four numbered weights together without selecting any of them."
         },
         {
             "line": "Take the eight. That leaves five to find.",
@@ -69,12 +69,12 @@ STORY = {
         {
             "line": "You have a four, a two and a one. Make five with two of them.",
             "shot": 12,
-            "direction": "Lift the four and one together above the tray, leaving two on the bench. They travel leftward to join eight on the pan."
+            "direction": "Give the four, two and one equal emphasis. Show five as the target and leave the answer open."
         },
         {
             "line": "Four and one. Leave the two behind. That's thirteen units, the weight of thirteen of our imaginary beads.",
             "shot": 13,
-            "direction": "Four lands on eight, then one lands on four. The left pan moves down in two steps as the total goes from eight to twelve to thirteen."
+            "direction": "Move four onto eight, then one onto four as the answer is spoken. The left pan moves down in two steps as the total goes from eight to twelve to thirteen."
         },
         {
             "line": "Give each bead one unit. Three rows of four. That's twelve. The seller owes you one.",

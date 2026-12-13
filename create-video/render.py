@@ -47,6 +47,21 @@ def check_coverage(story,layout,speech):
         return wide
 
 
+def check_reveal(layout):
+    """One schedule drives the choice highlights and the transfer onto the pan."""
+    from observations import observe
+    with observe("Can the viewer answer before the weights move?") as row:
+        answer=layout["answer"]
+        four,one=layout["moves"][1:]
+        row["evidence"]=f"Answer at shot {answer}, four moves at {four}, one at {one}"
+        if answer!=13 or not answer<=four<one<=14-.54:
+            raise SystemExit("LOOPBACK[Code] Keep the three choices neutral until the answer, then land both weights before the cut")
+
+
+def purchase_timing():
+    return dict(answer=13,moves=(11.04,13.03,13.35))
+
+
 def encode(story, speech, stamp,layout, selected=None):
     import io
     import json
@@ -430,11 +445,11 @@ def encode(story, speech, stamp,layout, selected=None):
                 if q:
                     rock(x,y,1,2.86*(.25+.75*q),.76-.49*(1-q))
             return im
-        if shot in (11,13) or (shot==10 and t>=.68) or (shot==12 and t>=.77):
+        if shot in (11,13) or (shot==10 and t>=.68):
             # Overhead bronze selector. Each stone moves from the graduated rack
             # to its own physical position on the weighing pan.
-            beat=shot-10+t
-            drops=[ease((beat-start)/.54) for start in (1.04,2.70,2.95)]
+            beat=shot+t
+            drops=[ease((beat-start)/.54) for start in layout["moves"]]
             total=sum(m for m,u in zip((8,4,1),drops) if u>.93)
             ypan=811+35*drops[0]+23*drops[1]+14*drops[2]
             # A fitted rack to the left of a hanging pan.
@@ -460,8 +475,8 @@ def encode(story, speech, stamp,layout, selected=None):
                 x=x0*(1-u)+x1*u
                 y=y0*(1-u)+y1*u-64*sin(u*pi)
                 rock(x,y,m,1.51+.35*u,.73)
-                oval((x-43,y-43,x+43,y+43),ink,gold if m!=2 else ivory,4)
-                text(x,y,m,63,gold if m!=2 else ivory)
+                oval((x-43,y-43,x+43,y+43),ink,gold if shot>=layout["answer"] and m!=2 else ivory,4)
+                text(x,y,m,63,gold if shot>=layout["answer"] and m!=2 else ivory)
             d.pieslice((287,ypan-121,681,ypan+121),0,180,"#a65429")
             for j in range(4):
                 d.arc((287,ypan-121+5*j,681,ypan+121-5*j),0,180,gold,3)
@@ -545,13 +560,13 @@ def encode(story, speech, stamp,layout, selected=None):
             for j,m in enumerate((4,2,1)):
                 x=169+380*(j%2)
                 y=406+375*(j//2)
-                chosen=m!=2
+                chosen=shot>=layout["answer"] and m!=2
                 if chosen:
                     oval((x-154,y-154,x+154,y+154),None,gold,7)
                 rock(x,y,m,2.05 if m==4 else 2.62,.68+.2*t)
                 oval((x-48,y-50,x+48,y+51),ink,gold if chosen else ivory,4)
                 text(x,y,m,75,gold if chosen else ivory)
-            text(550,777,"4 + 1",94,gold)
+            text(550,777,"?",130,gold)
             return im
         elif shot==10:
             pass  # The overhead view is painted after the camera transforms.
@@ -642,7 +657,7 @@ def encode(story, speech, stamp,layout, selected=None):
             line,oval,poly=d.line,d.ellipse,d.polygon
             for j,m in enumerate((1,2,4,8)):
                 y=140+j*220
-                delta=ease((t-.29)*3.5)*(-54 if m==2 else 40)
+                delta=ease((t-.29)*3.5)*24
                 rock(293+delta,y,m,2.74/m**(.20),.54+.33*t)
                 text(494+delta,y,m,71,gold)
         return im
@@ -745,9 +760,10 @@ def encode(story, speech, stamp,layout, selected=None):
 def produce(selected=None):
     story=json.loads(Path("story.json").read_text())
     layout=dict(y=[1056]*len(story["scenes"]),font=68,width=720,tray_y=812,inset=24,counter=108)
-    layout.update(radius=138,center=672,lift=100)
+    layout.update(purchase_timing())
     layout["macro"]=[1,9,11,14,15]
     if "shot" in story["scenes"][0]:
+        check_reveal(layout)
         check_layout(layout)
         check_coverage(story,layout,Path("speech.zip"))
     cfg=setup_remote()

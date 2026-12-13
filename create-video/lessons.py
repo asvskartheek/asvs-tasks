@@ -92,6 +92,7 @@ def prior_checks(story):
     enforce("draft", key(story))
     pair_check(story)
     sale_check(story)
+    reveal_check(story)
 
 
 def derive(source, reason):
@@ -132,3 +133,19 @@ def sale_check(story):
             or counted != contract["opening"]
         ):
             raise SystemExit("The bead count changes between the opening and payoff")
+
+
+def reveal_check(story):
+    """Guard the directed thirteen-unit puzzle against known verbal spoilers."""
+    if story.get("sale", {}).get("weights") != [8, 4, 1]:
+        return
+    with observe("Is the missing weight kept secret until the answer?") as row:
+        for i, scene in enumerate(story["scenes"][10:13], 10):
+            words = " ".join(re.findall(r"\w+", scene["line"].casefold()))
+            if re.search(
+                r"\b(?:(?:set|leave|omit|skip|exclude|ignore|discard|remove|drop|avoid|put) (?:out )?(?:the )?(?:two|2)|(?:four|4) (?:and|plus|with) (?:one|1)|(?:one|1) (?:and|plus|with) (?:four|4))\b",
+                words,
+            ):
+                row["evidence"] = f"Shot {i} names the solution before shot 13"
+                raise SystemExit(row["evidence"])
+        row["evidence"] = "No known verbal spoiler in shots 10–12"

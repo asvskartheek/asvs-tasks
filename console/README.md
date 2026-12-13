@@ -214,3 +214,10 @@ Modal compute and one agent call if local checks succeed. It validates
 the existing script and speech digests and renders only selected frames.
 The preview journal is separate from the verification and decision journals.
 A successful study still requires a full encode and independent MP4 review.
+
+The error analysis panel counts distinct script, speech and render hashes
+and compares the recorded criterion scores. The timestamp list preserves the
+reviewer's claims for inspection. The operator may store independently checked
+findings in the original run's private diagnoses.jsonl, one object per line
+with the window id, findings (title and detail) and test. Recording findings
+does not release retries or grant any publication permission.
