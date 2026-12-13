@@ -1299,7 +1299,261 @@ function Lifecycle({ state, delivery, live, revisions, verifying }) {
     </section>
   )
 }
+function TaskGraph({ graph, wall, iteration }) {
+  const [pick, setPick] = useState(null)
+  const [expanded, setExpanded] = useState(false)
+  const focus = (xs) =>
+    xs.find((n) => active(n.status)) ||
+    xs.find((n) =>
+      ["failed", "timeout", "check_failed", "revise", "rejected"].includes(
+        n.status,
+      ),
+    ) ||
+    xs.find((n) => n.status === "waiting") ||
+    xs.at(-1)
+  const selected = pick?.iteration === iteration ? pick.path : []
+  let parent = null,
+    siblings = graph
+  const levels = []
+  for (let i = 0; siblings?.length; i++) {
+    const n =
+      siblings.find((x) => x.id === selected[i]) ||
+      (i === 0 &&
+        siblings.find(
+          (x) =>
+            x.id === "review" && !x.waitingOn.length && x.status !== "passed",
+        )) ||
+      focus(siblings)
+    if (!n) break
+    levels.push({ siblings, n })
+    parent = n
+    siblings = n.children
+  }
+  if (!parent) return null
+  const jump = (i, n) => {
+    setPick({
+      iteration,
+      path: [...levels.slice(0, i).map((l) => l.n.id), n.id],
+    })
+    setExpanded(false)
+  }
+  const elapsed = (n) =>
+    n.start != null &&
+    (n.end != null || active(n.status) || n.status === "waiting")
+      ? shortTime(Math.max(0, (n.end ?? wall) - n.start))
+      : null
+  const rows = [
+    ...(parent.checks || []),
+    ...levels.slice(0, -1).flatMap(({ n }) => n.checks || []),
+  ]
+  const report = rows.find((r) => r.scores)
+  const waiting = levels.flatMap(({ n, siblings }) =>
+    n.waitingOn.map((id) => siblings.find((x) => x.id === id)?.label),
+  )
+  const status = (n) =>
+    ({
+      pending: "Queued",
+      waiting: n.id === "owner" && n.start ? "Your turn" : "Waiting",
+      reused: "Reused",
+      revise: "Revise",
+      recorded: "Recorded",
+      passed: "Passed",
+      failed: "Failed",
+    })[n.status] || n.status
+  const count = (n) =>
+    (n.checks?.length || 0) + n.children.reduce((sum, c) => sum + count(c), 0)
+  return (
+    <section className="taskgraph">
+      <header>
+        <b>Subtasks · #{iteration}</b>
+        <span>{levels.map((l) => l.n.label).join(" / ")}</span>
+      </header>
+      {levels.map(({ siblings, n }, i) => {
+        const tall = siblings.length > 6
+        if (tall)
+          return (
+            <select
+              key={i}
+              aria-label="Activity"
+              value={n.id}
+              onChange={(e) =>
+                jump(
+                  i,
+                  siblings.find((x) => x.id === e.target.value),
+                )
+              }
+            >
+              {[...siblings].reverse().map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.start ? stamp(x.start) + " · " : ""}
+                  {x.label} · {status(x)}
+                </option>
+              ))}
+            </select>
+          )
+        const cols = Array.from(
+          { length: 1 + Math.max(...siblings.map((x) => x.rank)) },
+          (_, rank) => siblings.filter((x) => x.rank === rank),
+        )
+        const pos = (x) => [
+          ((x.rank + 0.5) * 100) / cols.length,
+          ((cols[x.rank].indexOf(x) + 0.5) * 100) / cols[x.rank].length,
+        ]
+        return (
+          <div className={"graphwrap level" + i} key={i}>
+            <div className="graphrow" style={{ minWidth: cols.length * 154 }}>
+              <svg
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                {siblings.flatMap((x) =>
+                  x.needs.map((id) => {
+                    const [sx, sy] = pos(siblings.find((k) => k.id === id)),
+                      [ex, ey] = pos(x)
+                    const mx = (sx + ex) / 2
+                    return (
+                      <path
+                        key={id + x.id}
+                        d={
+                          ex - sx > 110 / cols.length
+                            ? "M" + sx + " " + sy + " V2 H" + ex + " V" + ey
+                            : "M" +
+                              sx +
+                              " " +
+                              sy +
+                              " H" +
+                              mx +
+                              " V" +
+                              ey +
+                              " H" +
+                              ex
+                        }
+                        fill="none"
+                        stroke={n === x ? "#455dde" : "#aebdd0"}
+                        strokeWidth="1.5"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    )
+                  }),
+                )}
+              </svg>
+              {cols.map((col, j) => (
+                <div key={j}>
+                  {col.map((x) => (
+                    <button
+                      key={x.id}
+                      data-state={x.status}
+                      aria-pressed={x === n}
+                      onClick={() => jump(i, x)}
+                    >
+                      <strong>{x.label}</strong>
+                      <small>
+                        {status(x)}
+                        {elapsed(x)
+                          ? " · " + elapsed(x)
+                          : count(x)
+                            ? " · " + count(x) + " checks"
+                            : ""}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+      <div className="nodebody">
+        {waiting.length > 0 && (
+          <b>Waiting for {[...new Set(waiting)].join(" and ")}</b>
+        )}
+        {parent.source && <p>Verified in #{parent.source} · unchanged file</p>}
+        {active(parent.status) && parent.estimate > 0 && (
+          <p>Estimated finish · {stamp(parent.start + parent.estimate)} IST</p>
+        )}
+        {parent.id === "owner" && parent.start && !parent.decision && (
+          <a href="#checkpoint">Review this cut</a>
+        )}
+        {parent.decision && (
+          <p>
+            {parent.decision.action} · {stamp(parent.decision.time)} IST ·{" "}
+            {parent.decision.note}
+          </p>
+        )}
+        {report && (
+          <div className="rubric">
+            {report.scores.map((x) => (
+              <details key={x.id} data-status={x.status}>
+                <summary>
+                  {x.name} <b>{x.score}/4</b>
+                </summary>
+                <p>
+                  {clock(x.at)} · Minimum {x.minimum}/4 · {x.evidence}
+                </p>
+              </details>
+            ))}
+          </div>
+        )}
+        {parent.reason && (
+          <p className="fault">
+            {parent.reason
+              .replace(
+                /^.*?(?:Revise before human review\. |LOOPBACK\[\w+\] )/,
+                "",
+              )
+              .replace(/^BLOCKED: Revise before human review. /, "")}
+          </p>
+        )}
+        {parent.listening && <p>{parent.listening}</p>}
+        {parent.evidence && (
+          <details open={!rows.length}>
+            <summary>Evidence</summary>
+            <pre>{show(parent.evidence)}</pre>
+          </details>
+        )}
+        {rows.length > 0 && (
+          <details
+            key={iteration + parent.id}
+            open={expanded}
+            onToggle={(e) => setExpanded(e.currentTarget.open)}
+          >
+            <summary>
+              {rows.length} checks ·{" "}
+              {["Code", "D1", "Agent", "Human"]
+                .map((m) => [m, rows.filter((r) => r.method === m).length])
+                .filter((x) => x[1])
+                .map(([m, k]) => m + " " + k)
+                .join(" · ")}
+            </summary>
+            {rows.map((c, k) => (
+              <details key={c.id}>
+                <summary>
+                  <b data-method={c.method}>{c.method}</b> · {checkName(c)} ·{" "}
+                  {c.status} ·{" "}
+                  {shortTime(
+                    c.status === "running" ? wall - c.start : c.seconds,
+                  )}
+                </summary>
+                <Reading
+                  row={{
+                    ...c,
+                    n: parent.source || iteration,
+                    stepLabel: parent.label,
+                  }}
+                  wall={wall}
+                />
+              </details>
+            ))}
+          </details>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function Run({
+  graph = [],
   cycles = [],
   delivery = {},
   decisions = [],
@@ -1409,6 +1663,7 @@ function Run({
         live={live}
         revisions={revisions}
       />
+      <TaskGraph graph={graph} wall={wall} iteration={last.iteration} />
       <Analysis cycles={cycles} revisions={revisions} />
       <Regression revisions={revisions} attempts={attempts} />
       <Explorer

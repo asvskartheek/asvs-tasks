@@ -415,7 +415,17 @@ def package(parent, job, run):
         check=True,
     )
     archive = Path(json.loads(result.stdout)["outputs"]["prepare"])
-    prepare(run, archive, job / "platforms.json")
+    from observations import observe
+
+    previous = os.environ.get("ASVS_CHECK_STEP")
+    os.environ["ASVS_CHECK_STEP"] = "checkpoint"
+    try:
+        prepare(run, archive, job / "platforms.json", check=observe)
+    finally:
+        if previous is None:
+            os.environ.pop("ASVS_CHECK_STEP", None)
+        else:
+            os.environ["ASVS_CHECK_STEP"] = previous
     with zipfile.ZipFile(archive) as z:
         for name in ["video.mp4", "cover.jpg", "caption.txt", "comment.txt"]:
             z.extract(name, kit)

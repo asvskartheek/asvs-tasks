@@ -519,6 +519,15 @@ def task_summary(root):
     )
     if decision and decision["action"] == "revise" and history:
         review = None
+    if __package__:
+        from .graph import review_graph
+    else:
+        from graph import review_graph
+    plan = next(e for e in reversed(events) if e["status"] == "started")["forecast"][
+        "steps"
+    ]
+    if plan and summary["attempts"]:
+        summary["graph"] = review_graph(summary, review, plan)
     return summary, review
 
 

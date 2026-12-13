@@ -10,6 +10,21 @@ try {
   await page.goto("http://127.0.0.1:4817")
   await page.waitForSelector("h1", { timeout: 4000 })
   console.log((await page.locator("body").innerText()).slice(0, 350))
+  const graph = page.locator(".taskgraph")
+  if (await graph.count()) {
+    const task = (name) => graph.getByRole("button", { name })
+    if (await task(/^Review\b/).count()) {
+      await task(/^Review\b/).click()
+      await task(/^Visual review/).click()
+      assert.match(
+        await graph.locator("header").innerText(),
+        /Review \/ Visual review/,
+      )
+      assert(await graph.locator(".level1 path").count())
+      await task(/^Owner review/).click()
+      assert.match(await graph.locator("header").innerText(), /Owner review/)
+    }
+  }
   const bar = page.getByRole("progressbar")
   const value = Number(await bar.getAttribute("aria-valuenow"))
   assert(value >= 0 && value <= 100)

@@ -307,6 +307,11 @@ class ReviewTest(unittest.TestCase):
                 "review copy",
             )
             self.assertNotEqual(review["version"], self.action["version"])
+            self.write("copy.json", {"Instagram Reels": {
+                "account": "example", "visibility": "Public", "caption": "stale"
+            }})
+            with self.assertRaisesRegex(ValueError, "caption differs"):
+                prepare(self.root, kit, self.root / "copy.json")
             kit.write_bytes(b"edited")
             with self.assertRaises(ValueError):
                 prepare(self.root, kit, self.root / "copy.json")

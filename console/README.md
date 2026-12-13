@@ -221,3 +221,14 @@ reviewer's claims for inspection. The operator may store independently checked
 findings in the original run's private diagnoses.jsonl, one object per line
 with the window id, findings (title and detail) and test. Recording findings
 does not release retries or grant any publication permission.
+
+## Subtasks
+
+The latest iteration exposes a nested dependency graph. Select a task to inspect its
+children, their prerequisites, check timings and evidence. A join waits for every
+prerequisite. Reused files point to the iteration that checked them. Earlier runs
+remain accessible through the duration chart. Improve groups error analyses,
+preview experiments and revision events. A recorded event alone grants no approval.
+
+The graph projects runtime evidence. The runner enforces dependencies, and
+the publishing path separately verifies the signed decision against the current cut.

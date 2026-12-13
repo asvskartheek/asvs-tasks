@@ -749,3 +749,147 @@ main:has(#checkpoint) :is(.analysis, .explorer) {
   max-width: 75ch;
   overflow-wrap: anywhere;
 }
+.taskgraph {
+  background: white;
+  border: 1px solid #d9e2ec;
+  border-radius: 15px;
+  margin: 14px 0;
+  padding: 16px 20px;
+  color: #14243c;
+  min-width: 0;
+}
+.taskgraph header {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+.taskgraph header span {
+  font-size: 13px;
+  color: #526781;
+}
+.graphwrap {
+  overflow: auto;
+}
+.graphrow {
+  display: flex;
+  position: relative;
+  gap: 24px;
+  padding: 7px 0;
+}
+.graphrow svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.graphrow > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  z-index: 1;
+}
+.graphrow button {
+  background: #f6f8fb;
+  border: 1px solid #dbe2ee;
+  border-radius: 9px;
+  padding: 8px 10px;
+  text-align: left;
+  color: #192b46;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.graphrow button small {
+  display: block;
+  color: #586881;
+  font-size: 12px;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.graphrow button small:before {
+  content: "";
+  display: inline-block;
+  background: #a2acbf;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+}
+.graphrow [data-state="passed"] small:before,
+.graphrow [data-state="reused"] small:before {
+  background: #069673;
+}
+.graphrow [data-state="running"] small:before,
+.graphrow [data-state="verifying"] small:before {
+  background: #354ce4;
+  box-shadow: 0 0 0 3px #ccd7ff;
+}
+.graphrow [data-state="failed"] small:before {
+  background: #d34f20;
+}
+.graphrow button[aria-pressed="true"] {
+  border-color: #4a61cc;
+  background: #edf2ff;
+  box-shadow: inset 0 0 0 1px #4a61cc;
+}
+.graphrow button:hover {
+  border-color: #4a61cc;
+}
+.level0 {
+  border-bottom: 1px solid #e4e9f2;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+.nodebody {
+  font-size: 13px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.nodebody details {
+  padding: 7px 0;
+}
+.nodebody summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.nodebody pre {
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow: auto;
+}
+.nodebody .fault {
+  color: #923d16;
+  margin: 8px 0;
+}
+.rubric {
+  display: flex;
+  gap: 5px 20px;
+  flex-wrap: wrap;
+}
+.rubric b {
+  color: #087658;
+}
+.rubric [data-status="failed"] b {
+  color: #bb390a;
+}
+.rubric details[open] {
+  flex-basis: 100%;
+}
+.taskgraph select {
+  max-width: 100%;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .taskgraph {
+    padding: 12px;
+  }
+  .graphrow {
+    gap: 14px;
+  }
+  .taskgraph header span {
+    font-size: 12px;
+  }
+}
