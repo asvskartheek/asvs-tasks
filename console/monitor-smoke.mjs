@@ -29,10 +29,29 @@ try {
     assert.equal(JSON.parse(messages[5].updateDataModel.value.payload), null)
     assert.equal(await page.locator("#checkpoint").count(), 0)
     if (payload.task) {
+      const definition = page.locator(".definition")
+      assert((await definition.innerText()).includes("Instance"))
+      assert((await definition.innerText()).includes(payload.instanceKey))
+      await definition.locator(":scope > summary").click()
+      const latest = payload.policies.at(-1).policy
+      if (latest) {
+        assert.equal(
+          await definition.locator(".ruleline").count(),
+          latest.base.checks.length + latest.local.length,
+        )
+        assert(
+          (await definition.innerText()).includes(latest.version.slice(0, 8)),
+        )
+      } else
+        assert((await definition.innerText()).includes("Version unrecorded"))
+      await page.setViewportSize({ width: 390, height: 844 })
+      assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
+      await page.setViewportSize({ width: 1280, height: 800 })
       for (const r of payload.rows)
         assert(
-          (await page.locator(".taskgraph").innerText()).includes(r.name) ||
-            payload.rows.some((x) => x.name === "visual-review"),
+          (await page.locator(".taskgraph").innerText()).includes(
+            payload.graph.find((x) => x.id === r.name)?.label ?? r.name,
+          ) || payload.rows.some((x) => x.name === "visual-review"),
         )
     }
     console.log(payload.title, payload.task?.state)

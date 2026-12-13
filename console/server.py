@@ -540,6 +540,11 @@ def task_summary(root, *, sequential=False):
         from .graph import review_graph
     else:
         from graph import review_graph
+    if __package__:
+        from .definitions import history as policies
+    else:
+        from definitions import history as policies
+    summary["policies"]=policies(events)
     latest_plan = next(e for e in reversed(events) if e["status"] == "started")
     plan = latest_plan["forecast"]["steps"]
     summary["lastEvent"] = max(

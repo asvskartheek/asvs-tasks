@@ -21,6 +21,20 @@ class Monitor(unittest.TestCase):
                 {"step": "Join", "needs": ["A", "B"], "seconds": 5},
             ],
         }
+        self.plan.update(
+            task="Example",
+            checks=[
+                dict(
+                    step=s["step"],
+                    id=s["step"],
+                    question="All required artifacts?",
+                    metric="Missing files",
+                    op="max",
+                    value=0,
+                )
+                for s in self.plan["steps"]
+            ],
+        )
         record(self.root, "start", plan=self.plan)
 
     def test_fork_join(self):
@@ -36,7 +50,7 @@ class Monitor(unittest.TestCase):
             record(self.root, "verifying", k)
             with self.assertRaises(ValueError):
                 record(self.root, "passed", k)
-            record(self.root, "passed", k, k + " evidence")
+            record(self.root, "passed", k, k + " evidence", measurements={k: 0})
         summary, _ = task_summary(self.root)
         self.assertEqual(
             [s["evidence"] for s in summary["graph"]],
@@ -67,3 +81,42 @@ class Monitor(unittest.TestCase):
         self.plan["steps"][0]["needs"] = ["Join"]
         with self.assertRaises(ValueError):
             record(self.root / "cycle", "start", plan=self.plan)
+
+    def test_retry_requires_new_rule_for_failed_step(self):
+        record(self.root, "running", "A")
+        record(self.root, "verifying", "A")
+        with self.assertRaises(ValueError):
+            record(self.root, "passed", "A", "trust me")
+        self.assertEqual(
+            record(self.root, "passed", "A", "missing image", measurements={"A": 1}),
+            "failed",
+        )
+        self.plan["reason"] = "Missing image escaped file check"
+        with self.assertRaises(ValueError):
+            record(self.root, "start", plan=self.plan)
+        self.plan["local"] = [
+            dict(
+                step="B",
+                id="images",
+                question="Image present?",
+                metric="Images",
+                op="min",
+                value=1,
+            )
+        ]
+        with self.assertRaises(ValueError):
+            record(self.root, "start", plan=self.plan)
+        self.plan["local"][0]["step"] = "A"
+        record(self.root, "start", plan=self.plan)
+        first, second = task_summary(self.root)[0]["policies"]
+        self.assertEqual(first["policy"]["version"], second["policy"]["version"])
+        self.assertEqual(first["policy"]["instance"], second["policy"]["instance"])
+        self.assertEqual(second["changes"][0]["scope"], "Instance")
+        self.assertEqual(first["results"], {"A": 1})
+        other = self.root / "other"
+        self.plan.pop("local")
+        record(other, "start", plan=self.plan)
+        other_policy = task_summary(other)[0]["policies"][0]["policy"]
+        self.assertEqual(other_policy["version"], first["policy"]["version"])
+        self.assertNotEqual(other_policy["instance"], first["policy"]["instance"])
+        self.assertFalse(other_policy["local"])

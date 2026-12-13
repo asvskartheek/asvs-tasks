@@ -991,3 +991,78 @@ main:has(#checkpoint) :is(.analysis, .explorer) {
     gap: 9px;
   }
 }
+.definition {
+  margin: 0 0 14px;
+  border: 1px solid #dbe2eb;
+  background: white;
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 14px;
+}
+.definition > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  padding: 12px 16px;
+  color: #52637a;
+}
+.definition > summary:before {
+  content: "▸";
+  color: #355ad8;
+}
+.definition[open] > summary:before {
+  content: "▾";
+}
+.definition > summary b {
+  margin-left: 5px;
+  color: #172741;
+}
+.definition > summary code {
+  font-size: 12px;
+  background: #eff3fb;
+  padding: 3px 7px;
+  border-radius: 6px;
+  margin-right: auto;
+}
+.definition > div {
+  border-top: 1px solid #e3e8ef;
+  padding: 16px;
+}
+.definition select {
+  border: 1px solid #dbe2eb;
+  border-radius: 6px;
+  padding: 5px;
+}
+.definition p {
+  margin: 10px 0;
+}
+.definition a {
+  color: #234bb4;
+  display: block;
+  margin-top: 12px;
+}
+.ruleline {
+  display: grid;
+  grid-template-columns: 1.3fr 2fr 1.3fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid #e3e8ef;
+}
+.ruleline span {
+  color: #50617a;
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .ruleline {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ruleline strong,
+  .ruleline span:first-child {
+    grid-column: 1/-1;
+  }
+  .definition code {
+    overflow-wrap: anywhere;
+  }
+}

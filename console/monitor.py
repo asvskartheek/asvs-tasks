@@ -26,6 +26,9 @@ def portfolio(file, selected, summarize):
             root = Path(spec["path"])
             data, _ = summarize(root, sequential=spec.get("sequential", False))
             task = data["task"]
+            card["taskType"] = spec.get("task") or (
+                (data["policies"][-1]["policy"] or {}).get("base") or {}
+            ).get("task")
             active = [
                 r["name"]
                 for r in data["rows"]
@@ -47,6 +50,8 @@ def portfolio(file, selected, summarize):
                 phases=[r["status"] for r in data["rows"]],
             )
             if selected == key:
+                data["taskType"] = spec.get("task")
+                data["instanceKey"] = key
                 detail = data
         except (OSError, ValueError, IndexError, KeyError, TypeError, StopIteration):
             card["state"] = "Feed unavailable"

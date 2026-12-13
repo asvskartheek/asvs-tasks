@@ -7,8 +7,13 @@ import json
 from pathlib import Path
 import time
 
+if __package__:
+    from .definitions import pin, validate
+else:
+    from definitions import pin, validate
 
-def record(root, action, step=None, evidence=None, plan=None):
+
+def record(root, action, step=None, evidence=None, plan=None, measurements=None):
     root.mkdir(parents=True, exist_ok=True)
     with (root / "live.jsonl").open("a+") as file:
         fcntl.flock(file, fcntl.LOCK_EX)
@@ -38,6 +43,7 @@ def record(root, action, step=None, evidence=None, plan=None):
                 dict(
                     status="started",
                     parallel=True,
+                    policy=pin(plan, events),
                     request={"topic": plan["title"]},
                     forecast={"steps": steps},
                 )
@@ -65,6 +71,12 @@ def record(root, action, step=None, evidence=None, plan=None):
             if action in {"passed", "failed"}:
                 if not evidence or not evidence.strip():
                     raise ValueError("Evidence required")
+                if action == "passed":
+                    failed = validate(events[start]["policy"], step, measurements)
+                    row["measurements"] = measurements
+                    if failed:
+                        action = row["status"] = "failed"
+                        evidence = "Failed " + ", ".join(failed) + " · " + evidence
                 row["evidence" if action == "passed" else "reason"] = evidence
                 row["seconds"] = now - next(
                     e["time"] for e in events[start + 1 :] if e["step"] == step
@@ -75,6 +87,7 @@ def record(root, action, step=None, evidence=None, plan=None):
                     rows.append(dict(status="passed"))
         file.write("".join(json.dumps(dict(row, time=now)) + "\n" for row in rows))
         file.flush()
+        return rows[0]["status"]
 
 
 if __name__ == "__main__":
@@ -86,11 +99,15 @@ if __name__ == "__main__":
     parser.add_argument("step", nargs="?")
     parser.add_argument("evidence", nargs="?")
     parser.add_argument("--plan", type=Path)
+    parser.add_argument("--measurements", type=json.loads)
     a = parser.parse_args()
-    record(
+    status = record(
         a.root,
         a.action,
         a.step,
         a.evidence,
         json.loads(a.plan.read_text()) if a.plan else None,
+        a.measurements,
     )
+    if status == "failed":
+        raise SystemExit("Verification failed. See the recorded evidence.")

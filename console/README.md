@@ -258,9 +258,12 @@ Use a separate directory for each task and reuse it for its iterations. From the
 create a plan in an ignored runs directory.
 
 ```json
-{"title":"Example task","steps":[
+{"task":"Collect and inspect","title":"Example task","steps":[
   {"step":"Collect","needs":[],"seconds":30},
   {"step":"Inspect","needs":["Collect"],"seconds":20}
+],"checks":[
+  {"step":"Collect","id":"files","question":"Are inputs present?","metric":"Files received","op":"min","value":1},
+  {"step":"Inspect","id":"errors","question":"Did validation pass?","metric":"Validation errors","op":"max","value":0}
 ]}
 ```
 
@@ -268,7 +271,7 @@ create a plan in an ignored runs directory.
 python3 track.py ../runs/example start --plan ../runs/plan.json
 python3 track.py ../runs/example running Collect
 python3 track.py ../runs/example verifying Collect
-python3 track.py ../runs/example passed Collect "Replace with actual verification evidence"
+python3 track.py ../runs/example passed Collect "Replace with actual verification evidence" --measurements '{"files":1}'
 ```
 
 Record events at work boundaries. Each pass requires a verification phase and evidence.
@@ -276,3 +279,18 @@ Use failed with a reason to close a failed iteration. A join requires all prereq
 The adapter records events only. Its parallel ETA uses the longest remaining dependency
 path. The stacked chart counts overlapping stage time once. Test a live monitor with
 `node monitor-smoke.mjs` on port 4817.
+
+
+### Task and instance
+
+Reuse the same plan in different run directories to create separate instances.
+The version hashes the task name, step dependencies and shared checks. The title,
+estimates, instance ID and optional local checks are outside that hash.
+Each iteration saves its own snapshot. Use the optional `local` array for instance
+checks with the same schema as `checks`. Change the reusable plan deliberately to
+promote a check. Existing instances retain their snapshots.
+
+After a failure, supply a `reason`, preserve the earlier checks and add a check for
+the failed step before starting again. The adapter validates producer-reported
+measurements against limits. It cannot independently verify their provenance.
+Older direct journal writers remain observable without enforcement.

@@ -1674,7 +1674,99 @@ function Board({ data }) {
   )
 }
 
+function Definition({ policies, taskType, instanceKey, task, board, rows }) {
+  const [chosen, choose] = useState(0)
+  const entry = policies[chosen - 1] || policies.at(-1)
+  const policy = entry?.policy
+  const name = policy?.base.task || taskType || "Unspecified"
+  const rules = policy ? [...policy.base.checks, ...policy.local] : []
+  const siblings =
+    board?.cards.filter((c) => c.taskType === name && c.id !== instanceKey) ||
+    []
+  return (
+    <details className="definition">
+      <summary>
+        <span>
+          Task <b>{name}</b>
+        </span>
+        <code>
+          {policy ? policy.version.slice(0, 8) : "Version unrecorded"}
+        </code>
+        <span>
+          Instance <b>{instanceKey || task.id}</b>
+        </span>
+        <span>
+          Iteration <b>#{entry?.number || task.iterations}</b>
+        </span>
+      </summary>
+      <div>
+        <header>
+          <b>{policy ? "Pinned checks" : "Recorded stages"}</b>
+          <select
+            aria-label="Definition iteration"
+            value={chosen}
+            onChange={(e) => choose(Number(e.target.value))}
+          >
+            <option value="0">Latest iteration</option>
+            {policies
+              .map((e) => (
+                <option key={e.number} value={e.number}>
+                  #{e.number} · {e.policy?.version.slice(0, 8) || "Unversioned"}
+                </option>
+              ))
+              .reverse()}
+          </select>
+        </header>
+        {policy ? (
+          <>
+            {policy.finding && <p>{policy.finding}</p>}
+            {policy.reason && <p>{policy.reason}</p>}
+            {rules.map((r) => (
+              <div className="ruleline" key={r.id}>
+                <span>
+                  {policy.local.includes(r) ? "Instance" : "Task"} · {r.step}
+                </span>
+                <strong>{r.question}</strong>
+                <span>
+                  {r.metric} {r.op === "max" ? "≤" : "≥"} {r.value}
+                </span>
+                <b>{entry.results[r.id] ?? "Pending"}</b>
+              </div>
+            ))}
+            <details>
+              <summary>Definition changes · {entry.changes.length}</summary>
+              {entry.changes.map(({ scope, sign, rule: r }) => (
+                <p key={scope + sign + r.id}>
+                  {sign} {scope} · {r.question} · {r.metric}{" "}
+                  {r.op === "max" ? "≤" : "≥"} {r.value}
+                </p>
+              ))}
+              <code>Instance ID · {policy.instance}</code>
+            </details>
+          </>
+        ) : (
+          <>
+            <p>
+              {entry?.stages?.join(" → ") ||
+                rows.map((r) => r.name).join(" · ")}
+            </p>
+            <p>No pinned checks in this iteration’s event log.</p>
+          </>
+        )}
+        {siblings.map((c) => (
+          <a key={c.id} href={"#task=" + c.id}>
+            Other instance · {c.label} ↗
+          </a>
+        ))}
+      </div>
+    </details>
+  )
+}
+
 function Run({
+  taskType,
+  instanceKey,
+  policies = [],
   board,
   graph = [],
   cycles = [],
@@ -1739,6 +1831,7 @@ function Run({
         </nav>
       )}
       <h1>{title}</h1>
+      <Definition {...{ policies, taskType, instanceKey, task, board, rows }} />
       <section className="overview">
         <header>
           <b>
