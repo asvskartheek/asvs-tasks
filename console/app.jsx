@@ -2597,14 +2597,32 @@ const catalog = new Catalog(
 const processor = new MessageProcessor([catalog])
 const root = createRoot(document.querySelector("main"))
 let installed = false
+let newest = 0,
+  build = null
 async function sync() {
+  const generation = ++newest
   try {
     const route = location.hash
     const id = route.match(/^#task=([a-z0-9_-]+)$/)?.[1]
     const r = await fetch(id ? "/messages?task=" + id : "/messages")
     if (!r.ok) throw Error("Offline")
     const messages = await r.json()
-    if (location.hash !== route) return
+    if (location.hash !== route || generation !== newest) return
+    const revision = r.headers.get("X-Console-Build")
+    if (!build) build = revision
+    if (revision && revision !== build && messages[2]?.updateDataModel) {
+      const data = JSON.parse(messages[2].updateDataModel.value.payload)
+      if (
+        data.board &&
+        !document.querySelector("textarea:focus,.ui-pin-layer") &&
+        ![...document.querySelectorAll("video")].some(
+          (v) => !v.paused || v.currentTime > 0,
+        )
+      ) {
+        location.reload()
+        return
+      }
+    }
     processor.processMessages(
       installed ? messages.filter((m) => m.updateDataModel) : messages,
     )
@@ -2618,6 +2636,7 @@ async function sync() {
     }
     document.body.classList.remove("offline")
   } catch (e) {
+    if (generation !== newest) return
     console.error(e)
     document.body.classList.add("offline")
   }

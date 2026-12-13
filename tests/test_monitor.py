@@ -120,3 +120,31 @@ class Monitor(unittest.TestCase):
         self.assertEqual(other_policy["version"], first["policy"]["version"])
         self.assertNotEqual(other_policy["instance"], first["policy"]["instance"])
         self.assertFalse(other_policy["local"])
+
+    def test_coalesced_snapshots_keep_task_identity(self):
+        import gzip
+        from console.server import ConsoleServer, Handler
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest.mock import Mock, patch
+
+        with ConsoleServer(("127.0.0.1", 0), Handler) as server:
+            loader = Mock(return_value={"id": "one"})
+            with patch("console.server.time.monotonic", return_value=100) as now:
+                with ThreadPoolExecutor(max_workers=8) as pool:
+                    copies = list(
+                        pool.map(
+                            lambda _: server.snapshot_bytes("one", loader), range(16)
+                        )
+                    )
+                loader.assert_called_once()
+                self.assertTrue(
+                    all(
+                        json.loads(gzip.decompress(pair[1]))["id"] == "one"
+                        for pair in copies
+                    )
+                )
+                second = server.snapshot_bytes("two", lambda: {"id": "two"})
+                self.assertEqual(json.loads(second[0])["id"], "two")
+                now.return_value = 101
+                server.snapshot_bytes("one", loader)
+                self.assertEqual(loader.call_count, 2)

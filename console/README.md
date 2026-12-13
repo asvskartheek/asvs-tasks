@@ -323,3 +323,27 @@ the message ID as `note`. Journal records are one JSON object per line.
 
 An open finding overrides Verified in the monitor. This is a display and evidence
 gate. It cannot prevent a separate producer from writing its own completion event.
+
+### Review widgets
+
+Open `/review#task=<registry-key>`. For video, use the scrubber or one-second
+controls, then Comment at the desired second. Add comment stages a note
+locally so the owner can continue watching. Send delivers the notes as one
+message to the selected task. Each timestamp becomes its own finding. ffprobe
+must be on the server's PATH. The preview filename can differ from an in-progress
+iteration. Drafts remain in local browser storage until cleared or sent.
+Queued means the CLI accepted a message. Received means the matching ID was
+observed in the linked transcript. Neither verifies a fix or grants approval.
+
+For source review, set `sources` in the private registry to a mapping from display
+filename to absolute path. Choose up to four non-sensitive UTF-8 source files
+available for local review. Click a line, then Shift-click a second line to
+select a range. The server checks the source hash before accepting feedback.
+To annotate this console, enable `ui` on its own task. Pin on page captures
+an element reference, viewport and relative coordinates. Escape cancels.
+
+For the local three-feed setup, run `node review-smoke.mjs` from console with
+both media and console widgets configured. The browser intercepts feedback
+requests. Run `python3 stress.py --clients 12 --requests 48` to verify concurrent
+task selection and measure response times. Dashboard polls for each task can
+share a cached response for 300 ms. Submission checks and video reads use live data.

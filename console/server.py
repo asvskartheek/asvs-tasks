@@ -1,6 +1,8 @@
 """Local, read-only task monitor plus a decision journal. No platform clients."""
 
 import argparse
+import gzip
+from threading import Lock
 import fcntl
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -627,11 +629,40 @@ else:
     from feedback import submit, media, preview_path
 
 
+class ConsoleServer(ThreadingHTTPServer):
+    request_queue_size = 128
+
+    def __init__(self, *args, **kwargs):
+        self.cache = {}
+        self.refresh = Lock()
+        super().__init__(*args, **kwargs)
+
+    def snapshot_bytes(self, selected, loader):
+        # Coalesce concurrent polls only. Submissions and previews always read live data.
+        with self.refresh:
+            entry = self.cache.get(selected)
+            if not entry or time.monotonic() - entry[0] > 0.3:
+                raw = json.dumps(loader(), separators=(",", ":")).encode()
+                entry = (time.monotonic(), raw, gzip.compress(raw, compresslevel=1))
+                if len(self.cache) >= 24:
+                    self.cache.clear()
+                self.cache[selected] = entry
+            return entry[1:]
+
+
 class Handler(BaseHTTPRequestHandler):
-    def send(self, body, mime="application/json", status=200, span=None):
+    def send(
+        self, body, mime="application/json", status=200, span=None, compressed=False
+    ):
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(status)
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
+        if self.path.startswith("/messages") and (HERE / "dist/app.js").exists():
+            self.send_header(
+                "X-Console-Build", str((HERE / "dist/app.js").stat().st_mtime_ns)
+            )
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -642,13 +673,16 @@ class Handler(BaseHTTPRequestHandler):
         if span:
             self.send_header("Content-Range", span)
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def do_GET(self):
         if self.headers.get("Host") != self.server.host:
             return self.send_error(403)
         root = self.server.root
-        if self.path == "/live" and getattr(self.server, "monitor", None):
+        if self.path in ("/live", "/review") and getattr(self.server, "monitor", None):
             return self.send((HERE / "index.html").read_bytes(), "text/html")
         if self.path == "/favicon.ico":
             return self.send(b"", status=204)
@@ -660,11 +694,20 @@ class Handler(BaseHTTPRequestHandler):
             match = re.fullmatch(r"/messages(?:[?]task=([a-z0-9_-]+))?", self.path)
             if not match:
                 return self.send_error(404)
-            try:
+
+            def load_board():
                 board = portfolio(self.server.monitor, match[1], task_summary)
+                return surfaces(dict(board.pop("detail") or {}, board=board))
+
+            try:
+                if isinstance(self.server, ConsoleServer):
+                    raw, compressed = self.server.snapshot_bytes(match[1], load_board)
+                    if "gzip" in self.headers.get("Accept-Encoding", "").lower():
+                        return self.send(compressed, compressed=True)
+                    return self.send(raw)
+                return self.send(load_board())
             except KeyError:
                 return self.send_error(404)
-            return self.send(surfaces(dict(board.pop("detail") or {}, board=board)))
         if self.path == "/messages":
             return self.send(messages(root))
         for url, file, mime in [
@@ -753,6 +796,9 @@ class Handler(BaseHTTPRequestHandler):
                 status = submit(
                     self.server.monitor, spec, body, data["attempts"][-1]["start"]
                 )
+                if isinstance(self.server, ConsoleServer):
+                    with self.server.refresh:
+                        self.server.cache.clear()
                 return self.send({"status": status})
             except (ValueError, KeyError, TypeError, AttributeError, OSError):
                 return self.send(
@@ -798,7 +844,7 @@ if __name__ == "__main__":
     if args.decision:
         print(json.dumps(decide(family(args.root)[0], json.loads(args.decision))))
     else:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+        server = ConsoleServer(("127.0.0.1", args.port), Handler)
         server.root = args.root
         server.monitor = args.monitor
         server.host = f"127.0.0.1:{args.port}"
