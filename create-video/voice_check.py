@@ -1,0 +1,47 @@
+import array
+import io
+import json
+import math
+import re
+from pathlib import Path
+import sys
+import wave
+import zipfile
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from provider import fingerprint, profile, stop
+
+cfg = profile()
+story = json.loads(Path("story.json").read_text())
+count = len(story["scenes"])
+with zipfile.ZipFile("speech.zip") as z:
+    info = json.loads(z.read("voice.json"))
+    if (info["engine"], info["route"], info["voice_sha256"], info["story_sha256"]) != (
+        "pocket-tts","modal",cfg["voice_sha256"],fingerprint("story.json")):
+        stop("Wrong voice, compute route or script")
+    if len(z.namelist()) != count+1 or len(info["lines"]) != count:
+        stop("Incomplete narration")
+    expected = [scene["line"] for scene in story["scenes"]]
+    for name in sorted(story["names"], key=len, reverse=True):
+        entry = cfg.get("pronunciations", {}).get(name, {})
+        if entry.get("approved") is not True or not entry.get("say"):
+            stop("Unapproved pronunciation")
+        pattern = r"(?<!\w)" + re.escape(name) + r"(?!\w)"
+        expected = [re.sub(pattern, lambda _: entry["say"], line) for line in expected]
+    if expected != info["lines"]:
+        stop("Speech text differs from approved script")
+    durations = []
+    for i in range(count):
+        with wave.open(io.BytesIO(z.read(f"{i:03d}.wav"))) as w:
+            if w.getparams()[:3] != (1,2,24000):
+                stop("Expected mono PCM16 at 24 kHz")
+            a = array.array('h', w.readframes(w.getnframes()))
+            if len(a)<12000 or len(a)!=w.getnframes() or max(map(abs,a))>=32766:
+                stop(f"Truncated or clipped voice at scene {i+1}")
+            rms = math.sqrt(sum(v*v for v in a)/len(a))
+            if rms < 200:
+                stop(f"Silent scene {i+1}")
+            durations.append(round(len(a)/24000,4))
+ratio = sum(durations)/story["length"]
+if not .55 <= ratio <= 1.15:
+    stop(f"Narration {sum(durations):.1f}s cannot fit {story['length']}s naturally. Revise the script before render.")
+print(json.dumps(dict(voice='verified Pocket TTS',route='modal',seconds=durations,ratio=ratio)))

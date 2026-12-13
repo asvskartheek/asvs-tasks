@@ -1,17 +1,74 @@
-# Create a silent video
+# Create a narrated explainer
 
-On a trusted copy of this package, use Python 3.10–3.13 with venv on macOS or Linux.
-Review the scripts before running. They execute with your account permissions.
-Run from the unpacked folder.
+Give the agent three fields in YAML or JSON.
 
-1. `sh task onboard` installs locked versions in .venv via pip and lists the input contract.
-2. `sh task run example.json` creates a three-second silent motion study.
-3. Read the JSON response. Deliver the film only on success. Repeat the command to resume.
+```yaml
+topic: Why moving a flashlight closer makes a shadow bigger
+length: 18s
+format: reel
+```
 
-For a different clip, supply a JSON file with integer seconds (1–8) and palette (lagoon or dusk).
-No account, upload, speech, or publication. Only setup needs access to the package index.
+Use `reel` for 720×1280 (9:16) or `youtube` for 1280×720 (16:9).
+Both accept 10–180 whole seconds, including `90`, `90s`, `1m30s`, `"1:30"` and `2min`.
+The result is an English MP4 with original diagrams, narration and timed caption groups.
+Publication is a separate human decision.
 
-Exit 0 means ready or passed. Exit 2 means invalid input or setup. Exit 3 means blocked.
-Only deliver outputs listed by a passed invocation. Old files can remain after a failed recheck.
-Each step has a deadline shared by its attempts and verification. The run budget excludes installation.
-A verifier edit rechecks the cached file. A failed recheck blocks without automatically replacing the file.
+## Run from the unpacked ZIP
+
+```sh
+sh task onboard
+sh task estimate request.yaml
+sh task run request.yaml
+```
+
+Save the three fields in request.yaml or use the bundled example.json.
+Report the estimated finish and deadline before starting. The first forecast uses author estimates.
+The run can incur agent and Modal charges. Allow 30 minutes after onboarding.
+Read stdout as JSON. Only deliver `outputs.render` when `status` is `passed`.
+Listen to the final audio and inspect the frames before handing it over.
+If a name sounds wrong, correct the private pronunciation record and run again.
+Never substitute another voice or post a video automatically.
+
+## One-time private setup
+
+Use a trusted host with Python 3.10–3.13, venv, a signed-in JSON agent and a Modal account
+configured in ~/.modal.toml. Put an authorized audio reference in a private Modal volume.
+Create ~/.config/asvs-tasks/create-video.json with mode 600, or set ASVS_VIDEO_PROFILE to
+its absolute path. Replace the placeholders and use your own authorized reference.
+
+```json
+{
+  "home": "/home/example",
+  "agent": ["/usr/local/bin/claude", "-p", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--output-format", "json"],
+  "volume": "private-voices",
+  "voice_path": "reference.wav",
+  "voice_sha256": "<64 lowercase hex digits of the reference file>",
+  "instructions": "<full private Pocket TTS policy including https:// reference and pronunciation instructions>",
+  "pronunciations": {}
+}
+```
+
+The agent reads a prompt on stdin and returns one JSON object on stdout, directly or as a JSON string in `result`.
+Only use trusted providers. The writing and review agent and the Modal jobs receive the private instructions.
+Keep profiles, voice files and run directories out of shared packages. Onboarding probes local setup.
+Remote login, model access and reference bytes are verified during use.
+
+Require native pronunciation for names and places. Verify unfamiliar names with native-speaker
+audio or authoritative guidance before approving a record. Ask the owner if uncertain.
+For each verified term add an entry keyed by its exact spelling with `say` (plain-letter respelling),
+`source` (HTTPS evidence URL) and `approved` (true). Only speech receives respellings.
+The checker requires records for flagged names. It cannot authenticate a source or hear the result.
+
+## What blocks delivery
+
+1. The runner validates all three fields before generation.
+2. Code checks scene count, pacing and drawing bounds. A fresh agent call reviews topic fit,
+   claims, story and illustrations. A rejected draft gets one retry with feedback.
+   The review is a judgment, not independent source research.
+3. Modal checks the pinned reference before Pocket TTS runs. The verifier checks script identity,
+   speech text, scene coverage, levels and timing before rendering.
+4. Modal renders and mixes the MP4. A single-threaded local decode checks stream formats,
+   dimensions, 24 fps, frame count, diagram motion, audio duration, loudness and upstream hashes.
+
+A blocked result names the failing step. Inspect its events, correct the cause and rerun.
+Verified intermediate files can be reused. A changed verifier rechecks its cached file.

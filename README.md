@@ -4,7 +4,7 @@
 
 Give a fresh agent one ZIP and a request like this.
 
-> Make a two-second silent dusk clip. Tell me when you expect to finish. Deliver the verified video and tell me which steps you could reuse.
+> Make an 18-second reel explaining why a shadow grows when a flashlight moves closer. Tell me when you expect to finish. Deliver the verified video and tell me which steps you could reuse.
 
 The receiving agent can set up the tools, estimate a finish time and run the job without the original conversation. A second invocation can reuse verified results in the same workspace. If the check changes, the runner tests the existing output again. If the output is damaged, it repairs the affected step.
 
@@ -16,10 +16,13 @@ Each top-level task directory contains a YAML contract, example request, Python 
 
 | Task | Input | Verified result |
 | --- | --- | --- |
-| [create-video](create-video/) | Seconds and palette | Silent 360×640 H.264 motion study |
+| [create-video](create-video/) | Topic, length and format | Narrated MP4, 9:16 reel or 16:9 YouTube |
+| [motion-study](motion-study/) | Seconds and palette | Silent 360×640 H.264 motion study |
 | [summarize](summarize/) | Text | Word and line counts |
 
 ## Package a task
+
+Set up the [private voice and agent profile](create-video/#one-time-private-setup) on the receiving host for create-video. For an offline generation example, substitute motion-study throughout.
 
 From the repository root on Linux or macOS with Python 3.10–3.13 and venv, run
 
@@ -34,7 +37,7 @@ sh task estimate example.json
 sh task run example.json
 ```
 
-To share a task, send its ZIP and the SHA-256 printed by the packer. The recipient only needs the last three commands in the unpacked directory. Setup requires access to the Python package index. Review scripts before executing. Virtual environments isolate dependencies, and scripts still run with your account permissions.
+To share a task, send its ZIP and the SHA-256 printed by the packer. The recipient runs the last three commands after host setup in the unpacked directory. Setup requires access to the Python package index. Review scripts before executing. Virtual environments isolate dependencies, and scripts still run with your account permissions.
 
 ## Finish time
 
@@ -44,7 +47,7 @@ Initial values are author estimates (`estimate_s`, falling back to the step time
 
 ## Run contract
 
-Supply a JSON file matching the task's declared fields. A successful run returns a JSON object with status `passed`, output paths and step evidence. Deliver only those outputs. Each request gets a locked directory under `runs/` with state and an event log. A rejected invocation can leave older artifacts on disk.
+Supply a YAML or JSON file matching the task's declared fields. A successful run returns a JSON object with status `passed`, output paths and step evidence. Deliver only those outputs. Each request gets a locked directory under `runs/` with state and an event log. A rejected invocation can leave older artifacts on disk.
 
 Workers and checks share each step's time allowance across attempts. Changing only a verifier rechecks cached bytes. Damaged outputs are regenerated. Dependencies execute serially in declaration order. Budget timing excludes onboarding. The runtime supports trusted local Python programs on Unix. It has no publishing credentials, voice model or hosted service.
 
@@ -52,4 +55,4 @@ Workers and checks share each step's time allowance across attempts. Changing on
 
 Copy the [summarize](summarize/) directory. Set its ID to the directory name and declare inputs, ordered steps, direct dependencies, unique output filenames, deadlines and attempts in task.yaml. Workers read input.json and copies of declared upstream files in the working directory. Write a nonempty file. A separate verifier reads the candidate and exits zero on success. The packer includes the declared scripts, manifest, dependencies, example, README and shared runner.
 
-Run `.venv/bin/python tests/test_runner.py` from the repository root for the prototype's regression suite.
+Run `.venv/bin/python -m unittest discover -s tests` from the repository root for the prototype's regression suite.

@@ -20,6 +20,9 @@ import yaml
 
 BASE = Path(__file__).resolve().parent
 START = time.monotonic()
+PROFILE = None
+EXTRA = []
+
 
 
 def digest(path):
@@ -47,6 +50,16 @@ def require(ok, why):
 
 def load():
     spec = yaml.safe_load((BASE / "task.yaml").read_text())
+    global PROFILE, EXTRA
+    if spec.get("profile"):
+        require(re.fullmatch(r"[a-z][a-z0-9-]*",spec["profile"]), "invalid profile")
+        PROFILE = Path(os.environ.get("ASVS_VIDEO_PROFILE") or
+                       Path.home()/".config"/"asvs-tasks"/(spec["profile"]+".json")).resolve()
+        if PROFILE.is_file():
+            EXTRA.append(digest(PROFILE))
+    for helper in spec.get("helpers", []):
+        require(re.fullmatch(r"[a-zA-Z0-9_-]+[.]py",helper), "invalid helper")
+        EXTRA.append(digest(BASE / helper))
     seen, names = set(), {"input.json", "state.json", "events.jsonl", "lock"}
     for step in spec["steps"]:
         require(re.fullmatch(r"[a-z][a-z0-9_-]*", step["id"]) and step["id"] not in seen, "duplicate or invalid step")
@@ -58,6 +71,8 @@ def load():
                 require((BASE / name).is_file(), f"missing {name}")
         require(step["output"] not in names, "duplicate or reserved output")
         require(type(step["timeout"]) is int and step["timeout"] > 0, "invalid timeout")
+        attempts = step.get("attempts", spec["budget"]["attempts"])
+        require(type(attempts) is int and attempts > 0, "invalid step attempts")
         estimate = step.get("estimate_s", step["timeout"])
         require(type(estimate) in (float, int) and 0 < estimate <= step["timeout"], "invalid estimate")
         seen.add(step["id"])
@@ -67,11 +82,34 @@ def load():
     return spec
 
 
+def duration(value):
+    """Integers mean seconds. No fractional frames or implicit rounding."""
+    if type(value) is int:
+        return value
+    require(isinstance(value, str), "length must be seconds, 2min or m:ss")
+    value = value.strip().lower()
+    m = re.fullmatch(r"(\d+):([0-5]\d)", value)
+    if m:
+        return int(m[1])*60 + int(m[2])
+    m = re.fullmatch(r"(\d+)\s*(?:m|min|mins|minutes?)(?:\s*([0-5]?\d)\s*(?:s|sec|seconds?))?", value)
+    if m:
+        return int(m[1])*60 + int(m[2] or 0)
+    m = re.fullmatch(r"(\d+)\s*(?:s|sec|secs|seconds?)?", value)
+    require(m, "length must be seconds, 2min or m:ss")
+    return int(m[1])
+
+
 def validate(fields, obj):
     require(isinstance(obj, dict) and obj.keys() == fields.keys(), f"expected exactly {list(fields)}")
     for key, rule in fields.items():
         value = obj[key]
-        require(type(value) is {"integer": int, "string": str}[rule["type"]], f"invalid type for {key}")
+        if rule["type"] == "duration":
+            obj[key] = value = duration(value)
+        else:
+            require(type(value) is {"integer": int, "string": str}[rule["type"]], f"invalid type for {key}")
+        if "min_chars" in rule:
+            obj[key] = value = " ".join(value.split())
+            require(rule["min_chars"] <= len(value) <= rule["max_chars"], f"invalid length for {key}")
         for bound in ["min", "max", "choices"]:
             if bound in rule:
                 limit = rule[bound]
@@ -79,13 +117,18 @@ def validate(fields, obj):
                 require(ok, f"{key} violates {bound} {limit}")
 
 
-def invoke(script, cwd, deadline):
+def invoke(script, cwd, deadline, feedback=""):
     if time.monotonic() >= deadline:
         raise TimeoutError("deadline exceeded")
     with tempfile.TemporaryFile() as log:
+        env = {"PATH": os.defpath, "HOME": str(cwd), "PYTHONUTF8": "1"}
+        if PROFILE:
+            env["ASVS_VIDEO_PROFILE"] = str(PROFILE)
+        if feedback:
+            env["TASK_FEEDBACK"] = feedback
         proc = subprocess.Popen([sys.executable, "-I", str(BASE / script)], cwd=cwd,
                                 stdout=log, stderr=log, start_new_session=True,
-                                env={"PATH": os.defpath, "HOME": str(cwd), "PYTHONUTF8": "1"})
+                                env=env)
         try:
             proc.wait(timeout=max(0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
@@ -116,7 +159,7 @@ def signature(step, common, deps):
 def forecast(spec, obj, root, limit):
     state_path = root / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
-    common = [spec["version"], digest(BASE / "runtime.py"), digest(BASE / "requirements.txt"), obj]
+    common = [spec["version"], digest(BASE / "runtime.py"), digest(BASE / "requirements.txt"), obj, EXTRA]
     ready, steps = {}, []
     for step in spec["steps"]:
         key = step["id"]
@@ -129,8 +172,8 @@ def forecast(spec, obj, root, limit):
             mode = "reuse" if prior.get("verifier") == digest(BASE / step["verify"]) else "recheck"
             ready[key] = out
         # Only pool observations with the same version, worker, verifier and execution mode.
-        cohort = canonical([common[:3], key, digest(BASE / step["worker"]),
-                            digest(BASE / step["verify"]), mode, obj.get("seconds")])
+        cohort = canonical([common[:3], EXTRA, key, digest(BASE / step["worker"]),
+                            digest(BASE / step["verify"]), mode, obj.get("length", obj.get("seconds"))])
         path = BASE / ".timings" / ("times-" + cohort + ".jsonl")
         observed = []
         if path.exists():
@@ -156,7 +199,7 @@ def execute(spec, obj, root, limit, plan):
     state_path = root / "state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     outputs, events = {}, []
-    common = [spec["version"], digest(BASE / "runtime.py"), digest(BASE / "requirements.txt"), obj]
+    common = [spec["version"], digest(BASE / "runtime.py"), digest(BASE / "requirements.txt"), obj, EXTRA]
 
     def emit(**event):
         events.append(event)
@@ -211,7 +254,8 @@ def execute(spec, obj, root, limit, plan):
             outputs[key] = out
             completed(index, step_start)
             continue
-        for attempt in range(1, spec["budget"]["attempts"]+1):
+        feedback = ""
+        for attempt in range(1, step.get("attempts", spec["budget"]["attempts"])+1):
             before, usage = time.monotonic(), cpu()
             row = dict(step=key, attempt=attempt)
             try:
@@ -222,7 +266,7 @@ def execute(spec, obj, root, limit, plan):
                         shutil.copyfile(dep, work / dep.name)
                     inputs = [work / n for n in ["input.json"] + [p.name for p in deps]]
                     original = list(map(digest, inputs))
-                    invoke(step["worker"], work, step_deadline)
+                    invoke(step["worker"], work, step_deadline, feedback)
                     candidate = work / out.name
                     if not candidate.is_file() or candidate.is_symlink() or not candidate.stat().st_size:
                         raise RuntimeError("missing or empty output")
@@ -238,11 +282,12 @@ def execute(spec, obj, root, limit, plan):
                     outputs[key] = out
                     row.update(status="passed", evidence=evidence, sha256=fingerprint, bytes=out.stat().st_size)
             except (TimeoutError, RuntimeError) as e:
+                feedback = str(e)[-800:]
                 row.update(status="timeout" if isinstance(e, TimeoutError) else "failed", reason=str(e))
             emit(**row, seconds=round(time.monotonic()-before, 4), child_cpu_s=round(cpu()-usage, 4))
             if key in outputs:
                 break
-            if row["status"] == "timeout":
+            if row["status"] == "timeout" or "BLOCKED:" in feedback:
                 break
         if key not in outputs:
             return dict(status="blocked", step=key, events=events)
@@ -267,7 +312,8 @@ def main():
             evidence = None
         return dict(status="ready", contract=spec, probe=evidence)
     require(args.request, "request JSON required")
-    obj = json.loads(Path(args.request).read_text())
+    request = Path(args.request)
+    obj = (yaml.safe_load if request.suffix.lower() in (".yaml", ".yml") else json.loads)(request.read_text())
     validate(spec["inputs"], obj)
     limit = spec["budget"]["seconds"]
     if args.seconds is not None:

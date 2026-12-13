@@ -1,23 +1,37 @@
 id: create-video
-version: 0.2.0
-probe: probe.py
-description: Render a silent vertical motion study from a three-color palette.
+version: 1.0.0
+description: Make a narrated English explainer and deliver a verified MP4.
+profile: create-video
+probe: onboard.py
+helpers: [provider.py]
 inputs:
-  seconds: {type: integer, min: 1, max: 8}
-  palette: {type: string, choices: [dusk, lagoon]}
-budget: {seconds: 30, attempts: 2}
+  topic: {type: string, min_chars: 3, max_chars: 320}
+  format: {type: string, choices: [reel, youtube]}
+  length: {type: duration, min: 10, max: 180}
+budget: {seconds: 1800, attempts: 1}
 steps:
-  - id: plan
+  - id: script
     needs: []
-    worker: plan.py
-    output: scene.json
-    verify: check_scene.py
-    estimate_s: 0.15
-    timeout: 3
+    worker: script.py
+    output: story.json
+    verify: story_check.py
+    checks: [topic, pacing, spoken-text, visual-plan, agent-review, native-pronunciation]
+    attempts: 2
+    estimate_s: 100
+    timeout: 420
+  - id: voice
+    needs: [script]
+    worker: voice.py
+    output: speech.zip
+    verify: voice_check.py
+    checks: [pocket-tts, reference-digest, one-take-per-scene, audio-level, timing]
+    estimate_s: 295
+    timeout: 640
   - id: render
-    needs: [plan]
+    needs: [script, voice]
     worker: render.py
-    output: film.mp4
-    verify: check_video.py
-    estimate_s: 2.0
-    timeout: 12
+    output: final.mp4
+    verify: video_check.py
+    checks: [codec, requested-aspect, length, frame-count, motion, audio-track, loudness, story-binding]
+    estimate_s: 245
+    timeout: 700

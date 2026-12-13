@@ -13,6 +13,7 @@ runtime = base / "runtime"
 def build(source, target):
     spec = yaml.safe_load((source / "task.yaml").read_text())
     scripts = {step[k] for step in spec["steps"] for k in ("worker", "verify")}
+    scripts.update(spec.get("helpers", []))
     if spec.get("probe"):
         scripts.add(spec["probe"])
     if any(Path(name).name != name or not name.endswith(".py") or name=="runtime.py" for name in scripts):
