@@ -1,0 +1,19 @@
+id: post-instagram
+version: 0.1.0
+description: Prepare a verified Reel for an agent to publish in Chrome.
+inputs:
+  video: {type: string}
+  sha256: {type: string}
+  cover_ms: {type: integer, min: 0}
+  caption: {type: string}
+  comment: {type: string}
+budget: {seconds: 45, attempts: 1}
+helpers: [inspect_video.py, receipt.py]
+steps:
+  - id: prepare
+    needs: []
+    worker: prepare.py
+    output: reel.zip
+    verify: verify.py
+    estimate_s: 4
+    timeout: 44
