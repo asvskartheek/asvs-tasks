@@ -109,9 +109,21 @@ def feedback(file, spec, data):
                 evidence=e["evidence"],
                 method=e["method"],
             )
+    echoes = {
+        m["text"].split("]", 1)[0][15:]
+        for m in data["session"].get("notes", [])
+        if m["text"].startswith("[Task feedback ")
+    }
     for n in notes.values():
+        if n["id"] in echoes:
+            n["delivery"] = "Received"
+
         n["findings"] = [x for x in findings.values() if x["note"] == n["id"]]
-        n["iteration"] = sum(a["start"] <= n["time"] for a in data["attempts"])
+        n["iteration"] = (
+            None
+            if data["task"].get("recordedState")
+            else sum(a["start"] <= n["time"] for a in data["attempts"])
+        )
     data["inbox"] = dict(
         notes=sorted(notes.values(), key=lambda n: n["time"], reverse=True),
         media=artifact,
@@ -136,8 +148,32 @@ def submit(file, spec, body, current):
     note = body["note"].strip()
     at = body.get("at")
     uid = str(uuid.UUID(body["id"]))
+    moments = body.get("moments", [])
+    if not isinstance(moments, list) or len(moments) > 100:
+        raise ValueError("Invalid comment list")
     artifact = media(spec)
-    if not note or len(note) > 2400 or body["token"] != token(spec, current, artifact):
+    if moments:
+        if not artifact or body.get("anchor") is not None or at is not None:
+            raise ValueError("Video comments require a cut")
+        for m in moments:
+            if (
+                not isinstance(m, dict)
+                or set(m) != {"at", "text"}
+                or type(m["at"]) is not int
+                or m["at"] < 0
+                or not isinstance(m["text"], str)
+                or not m["text"].strip()
+            ):
+                raise ValueError("Invalid moment")
+        if max(m["at"] for m in moments) >= duration(
+            preview_path(spec), artifact["hash"]
+        ):
+            raise ValueError("Comment outside video")
+    if (
+        (not note and not moments)
+        or len(note) + sum(len(m["text"]) for m in moments) > 8000
+        or body["token"] != token(spec, current, artifact)
+    ):
         raise ValueError("Invalid or outdated feedback")
     if at is not None and (
         not artifact or type(at) not in (int, float) or not math.isfinite(at) or at < 0
@@ -177,16 +213,24 @@ def submit(file, spec, body, current):
             text=note,
             at=at,
             anchor=anchor,
+            moments=moments,
+            filename=(artifact or {}).get("name"),
             hash=(artifact or {}).get("hash"),
         )
         for i, line in enumerate(x.strip() for x in note.splitlines() if x.strip()):
             append(type="finding", id=f"{uid}-{i}", note=uid, text=line)
+        for i, m in enumerate(moments):
+            append(
+                type="finding", id=f"{uid}-m{i}", note=uid, text=m["text"], at=m["at"]
+            )
         message = f"[Task feedback {uid}] Owner feedback for this task. This does not approve publishing. "
         if artifact:
             message += f"File {artifact['name']} SHA256 {artifact['hash']}. "
         if at is not None:
             message += f"At {at:.2f}s. "
         message += context + "\n" + note
+        for m in moments:
+            message += f"\n[{m['at'] // 60}:{m['at'] % 60:02d}] {m['text']}"
         try:
             proc = subprocess.run(
                 [
@@ -206,3 +250,29 @@ def submit(file, spec, body, current):
             status = "Saved · delivery unconfirmed"
         append(type="delivery", id=uid, status=status)
         return status
+
+
+@lru_cache(16)
+def duration(path, sha):
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "csv=p=0",
+                str(path),
+            ],
+            capture_output=True,
+            timeout=5,
+            check=True,
+        )
+        value = float(result.stdout.strip())
+        if math.isfinite(value) and value > 0:
+            return value
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    raise ValueError("Unreadable video duration")

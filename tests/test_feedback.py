@@ -82,6 +82,35 @@ class Feedback(unittest.TestCase):
         self.queue.assert_called_once()
         self.assertEqual(self.snapshot()["inbox"]["notes"][0]["delivery"], status)
 
+    @patch("console.feedback.duration", return_value=15)
+    def test_batch_and_receipt(self, probe):
+        self.body.update(
+            note="",
+            at=None,
+            moments=[dict(at=0, text="First"), dict(at=14, text="Last")],
+        )
+        submit(self.registry, self.spec, self.body, self.start)
+        self.queue.assert_called_once()
+        message = self.queue.call_args.args[0][-2]
+        self.assertIn("[0:14] Last", message)
+        note = self.snapshot()["inbox"]["notes"][0]
+        self.assertEqual(note["delivery"], "Queued")
+        self.assertEqual(len(note["findings"]), 2)
+        receipt = self.snapshot(notes=[dict(id="echo", time=time.time(), text=message)])
+        self.assertEqual(receipt["inbox"]["notes"][0]["delivery"], "Received")
+
+    @patch("console.feedback.duration", return_value=15)
+    def test_invalid_moments(self, probe):
+        for t in (-1, 15, 1.1, True):
+            with self.assertRaises(ValueError):
+                submit(
+                    self.registry,
+                    self.spec,
+                    dict(self.body, at=None, moments=[dict(at=t, text="test")]),
+                    self.start,
+                )
+        self.queue.assert_not_called()
+
     def test_each_finding_requires_current_independent_evidence(self):
         submit(self.registry, self.spec, self.body, self.start)
         proof = {

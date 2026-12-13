@@ -17,6 +17,14 @@ export function VideoReview({
   const [playhead, move] = useState(0)
   const end = Math.max(0, Math.ceil(duration) - 1)
   const points = notes
+    .flatMap((n) => [
+      n,
+      ...(n.moments || []).map((m, i) => ({
+        ...m,
+        id: n.id + "-" + i,
+        hash: n.hash,
+      })),
+    ])
     .filter((n) => n.at != null && n.hash === media.hash)
     .sort((a, b) => a.at - b.at)
   function seek(second, edit = false) {

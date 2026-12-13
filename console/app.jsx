@@ -1792,38 +1792,46 @@ function Definition({ policies, taskType, instanceKey, task, board, rows }) {
 
 function Inbox({ inbox, session, instanceKey, task, wall }) {
   const saved = "feedback:" + instanceKey
-  const [draft, setDraft] = useState(() => sessionStorage.getItem(saved) || "")
+  const batchKey = saved + ":moments"
+  const [moments, update] = useState(() =>
+    JSON.parse(localStorage.getItem(batchKey) || "[]"),
+  )
+  const saveMoments = (items) => {
+    localStorage.setItem(batchKey, JSON.stringify(items))
+    update(items)
+  }
+  const [draft, setDraft] = useState(() => localStorage.getItem(saved) || "")
   function set(value) {
-    sessionStorage.setItem(saved, value)
+    localStorage.setItem(saved, value)
     setDraft(value)
   }
   const [anchor, chooseAnchor] = useState(() =>
-    JSON.parse(sessionStorage.getItem(saved + ":anchor") || "null"),
+    JSON.parse(localStorage.getItem(saved + ":anchor") || "null"),
   )
   const [mode, setMode] = useState(
     () => anchor?.kind || (inbox?.ui ? "ui" : "code"),
   )
   function onAnchor(value) {
-    sessionStorage.setItem(saved + ":anchor", JSON.stringify(value))
+    localStorage.setItem(saved + ":anchor", JSON.stringify(value))
     chooseAnchor(value)
     if (value) mark(null)
   }
   const [target, bind] = useState(
-    () => sessionStorage.getItem(saved + ":token") || inbox?.token,
+    () => localStorage.getItem(saved + ":token") || inbox?.token,
   )
   const staleCode =
     anchor?.kind === "code" &&
     !inbox?.sources?.some(
       (s) => s.name === anchor.name && s.hash === anchor.hash,
     )
-  const changed = Boolean(draft && target !== inbox?.token)
+  const changed = Boolean((draft || moments.length) && target !== inbox?.token)
   const markKey = saved + ":mark:" + inbox?.media?.hash
   const [at, setAt] = useState(() =>
-    JSON.parse(sessionStorage.getItem(markKey) || "null"),
+    JSON.parse(localStorage.getItem(markKey) || "null"),
   )
   const mark = (t) => {
     setAt(t)
-    sessionStorage.setItem(markKey, JSON.stringify(t))
+    localStorage.setItem(markKey, JSON.stringify(t))
   }
   const editor = useRef(null)
   const [busy, lock] = useState(false)
@@ -1833,6 +1841,14 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
   const last = session?.updates?.at(-1)
   const latest = inbox?.notes[0]
   if (!inbox) return null
+  const timed = at != null && draft.trim()
+  const amount = moments.length + (draft.trim() ? 1 : 0)
+  const batch = timed ? [...moments, { at, text: draft.trim() }] : moments
+  function stage() {
+    saveMoments(batch)
+    set("")
+    mark(null)
+  }
   async function send() {
     lock(true)
     try {
@@ -1843,9 +1859,10 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
           task: instanceKey,
           id,
           token: inbox.token,
-          note: draft,
+          note: timed ? "" : draft,
+          moments: batch,
           anchor,
-          at,
+          at: null,
         }),
       })
       const result = await r.json()
@@ -1853,7 +1870,8 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
       show(result.status)
       renew(crypto.randomUUID())
       onAnchor(null)
-      sessionStorage.removeItem(saved + ":token")
+      localStorage.removeItem(saved + ":token")
+      saveMoments([])
       set("")
       mark(null)
       await sync()
@@ -1875,7 +1893,9 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
         </details>
       )}
       <details className="compose" open>
-        <summary>{inbox.media?.name || "Send feedback"}</summary>
+        <summary>
+          {inbox.media ? "Review · " + inbox.media.name : "Send feedback"}
+        </summary>
         {inbox.ui && (
           <div className="reviewModes">
             {["ui", "code"]
@@ -1905,7 +1925,16 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
                 player,
                 at,
                 mark,
-                notes: inbox.notes,
+                notes: changed
+                  ? inbox.notes
+                  : [
+                      ...inbox.notes,
+                      ...moments.map((m, i) => ({
+                        ...m,
+                        hash: inbox.media.hash,
+                        id: "draft" + i,
+                      })),
+                    ],
                 media: inbox.media,
               }}
               focus={() => editor.current?.focus()}
@@ -1981,6 +2010,34 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
             {staleCode && (
               <p role="alert">File changed. Select the lines again.</p>
             )}
+            {moments.length > 0 && (
+              <div className="draftMoments">
+                {moments.map((m, i) => (
+                  <div key={i}>
+                    <button
+                      disabled={changed}
+                      type="button"
+                      onClick={() => {
+                        player.current.pause()
+                        player.current.currentTime = m.at
+                      }}
+                    >
+                      {clock(m.at)}
+                    </button>
+                    <span>{m.text}</span>
+                    <button
+                      type="button"
+                      aria-label={"Remove comment " + (i + 1)}
+                      onClick={() =>
+                        saveMoments(moments.filter((_, j) => j !== i))
+                      }
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             <textarea
               ref={editor}
               aria-label="Task feedback"
@@ -1989,19 +2046,35 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
               value={draft}
               placeholder="What should change?"
               onChange={(e) => {
-                if (!draft) {
+                if (!draft && !moments.length) {
                   bind(inbox.token)
-                  sessionStorage.setItem(saved + ":token", inbox.token)
+                  localStorage.setItem(saved + ":token", inbox.token)
                 }
                 set(e.target.value)
               }}
             />
             <div>
+              {timed && (
+                <button
+                  className="clearTime"
+                  type="button"
+                  disabled={busy || changed || amount > 100}
+                  onClick={stage}
+                >
+                  Add comment
+                </button>
+              )}
               <button
                 type="submit"
-                disabled={busy || !draft.trim() || changed || staleCode}
+                disabled={
+                  busy || !amount || changed || staleCode || amount > 100
+                }
               >
-                {busy ? "Sending…" : "Send to task session"}
+                {busy
+                  ? "Sending…"
+                  : amount > 1
+                    ? "Send " + amount + " comments"
+                    : "Send to task session"}
               </button>
             </div>
             {changed && (
@@ -2009,7 +2082,7 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
                 type="button"
                 onClick={() => {
                   bind(inbox.token)
-                  sessionStorage.setItem(saved + ":token", inbox.token)
+                  localStorage.setItem(saved + ":token", inbox.token)
                 }}
               >
                 Use draft on current version
@@ -2035,7 +2108,8 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
               <summary>
                 {n.iteration ? "Iteration #" + n.iteration : "Task"}
                 {n.at != null ? " · " + clock(n.at) : ""} ·{" "}
-                {n.delivery || "Chat"} · {n.text.slice(0, 65)}
+                {n.delivery || "Chat"} ·{" "}
+                {(n.text || n.moments?.[0]?.text || "").slice(0, 65)}
                 {n.text.length > 65 ? "…" : ""}
               </summary>
               {n.anchor?.kind === "ui" && (
@@ -2049,10 +2123,13 @@ function Inbox({ inbox, session, instanceKey, task, wall }) {
                   {n.anchor.hash.slice(0, 8)}
                 </code>
               )}
+              {n.filename && <small>{n.filename}</small>}
               <p>{n.text}</p>
               {n.findings.map((f) => (
                 <div key={f.id}>
-                  <b>{f.passed ? "✓" : "○"}</b> {f.text}
+                  <b>{f.passed ? "✓" : "○"}</b>{" "}
+                  {f.at != null ? clock(f.at) + " · " : ""}
+                  {f.text}
                   {f.evidence && (
                     <p>
                       {f.method} · {f.evidence}

@@ -46,9 +46,20 @@ try {
       await p.locator(".compose form header b").innerText(),
       "At 0:02",
     )
+    await p.getByRole("button", { name: "Add comment" }).click()
+    await p.reload({ waitUntil: "domcontentloaded" })
+    await p.waitForSelector(".pinTime:enabled")
+    assert.match(await p.locator(".draftMoments").innerText(), /0:02/)
+    await slider.press("Home")
+    await slider.press("ArrowRight")
+    await p.locator(".pinTime").click()
+    await p.getByLabel("Task feedback").fill("Second isolated test")
     await p.locator(".compose button[type=submit]").click()
     await p.getByText("Simulated", { exact: true }).waitFor()
-    assert.equal(sent.at(-1).at, 2)
+    assert.deepEqual(
+      sent.at(-1).moments.map((m) => m.at),
+      [2, 1],
+    )
     assert.equal(sent.at(-1).task, card.id)
     assert.equal(sent.at(-1).token, payload.inbox.token)
     videos++

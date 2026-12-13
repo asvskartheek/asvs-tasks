@@ -1271,3 +1271,34 @@ main:has(#checkpoint) :is(.analysis, .explorer) {
     min-width: 0;
   }
 }
+.draftMoments {
+  max-height: 205px;
+  overflow: auto;
+  margin: 6px 0;
+}
+.draftMoments > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid #dce4f0;
+  padding: 7px 0;
+}
+.draftMoments span {
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.draftMoments button {
+  margin: 0;
+  padding: 5px;
+  background: #eef3ff;
+  color: #284cba;
+}
+.feedbackform button.clearTime {
+  margin-right: 6px;
+}
+.feedbackform output {
+  display: block;
+  color: #243d72;
+  margin-top: 9px;
+}

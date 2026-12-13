@@ -745,7 +745,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(403)
             try:
                 n = int(self.headers.get("Content-Length", 0))
-                if not 0 < n <= 12000:
+                if not 0 < n <= 48000:
                     raise ValueError()
                 body = json.loads(self.rfile.read(n))
                 spec = registry(self.server.monitor)[body["task"]]
